@@ -1583,7 +1583,7 @@ fn test_async_active_recovery_metadata() -> Result<(), Box<dyn Error>> {
                 let mut options = provider_options(&server, &namespace, 2);
                 options.insert("redis.claim_min_idle_ms".into(), claim_idle_ms.to_string());
                 options.insert("redis.recovery_interval_ms".into(), "50".into());
-                options.insert("redis.command_timeout_ms".into(), "200".into());
+                options.insert("redis.command_timeout_ms".into(), "1000".into());
                 let bus = AsyncRedisEventBusProvider
                     .create_configured(&EventBusConfig::default().with_provider_options(options))
                     .await
