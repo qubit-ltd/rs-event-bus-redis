@@ -8,5 +8,5 @@ publish = false
 
 [dependencies]
 qubit-event-bus = { version = "^0.21", default-features = false, features = ["discovery"] }
-qubit-event-bus-redis = { path = "../../../", default-features = false, features = ["sync", "discovery"] , version = "^0.7" }
+qubit-event-bus-redis = { default-features = false, features = ["sync", "discovery"] , version = "^0.7" }
 qubit-spi = "^0.14"
