@@ -111,6 +111,20 @@
         "name": "qubit-redis",
         "resolution": "latest"
       }
+    },
+    {
+      "name": "documentation-examples",
+      "commands": [
+        "test"
+      ],
+      "testTargets": [
+        "documentation_examples_tests"
+      ],
+      "defaultFeatures": true,
+      "features": [],
+      "os": [
+        "linux"
+      ]
     }
   ]
 }

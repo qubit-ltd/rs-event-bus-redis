@@ -40,7 +40,7 @@
 | 行 | 4,865/5,063（96.09%） | 高于 90% |
 | 区域 | 7,566/7,976（94.86%） | 高于 85% |
 
-覆盖率执行链为 `.infra/bin/ci-check.sh` → `project-hook` → `project-ci-check.sh` → `.infra/bin/coverage.sh`，选择 `qubit-event-bus-redis`，使用 `--locked --all-features -- --test-threads=1`。包级汇总覆盖 coverage 配置选定的源码文件；这些文件中的内联私有测试与 helper 也参与 LLVM 汇总，因此这些指标不等于仅生产声明的覆盖率，其分母与手工 Rustdoc 声明计数不同。生成的 `coverage.json` 与 `ci-summary.json` 函数、行及区域计数一致。CI 清理在成功采集后移除了原始 profile 报告。
+历史覆盖率运行使用 `.infra/bin/ci-check.sh` → `project-hook` → `project-ci-check.sh` → `.infra/bin/coverage.sh`，选择 `qubit-event-bus-redis`，使用 `--locked --all-features -- --test-threads=1`。本仓库当前本地 CI 配置已移除项目钩子；当前固定的共享 v1 工作流仍会调用旧钩子路径，这是 T36 必须迁移的依赖。包级汇总覆盖 coverage 配置选定的源码文件；这些文件中的内联私有测试与 helper 也参与 LLVM 汇总，因此这些指标不等于仅生产声明的覆盖率，其分母与手工 Rustdoc 声明计数不同。生成的 `coverage.json` 与 `ci-summary.json` 函数、行及区域计数一致。CI 清理在成功采集后移除了原始 profile 报告。
 
 `.infra/bin/coverage.sh` 会在构建插桩示例和测量前清理 profile 数据。该次测量使用分支 `codex/redis-provider-improvements-20261009` 上尚未提交的实现，基线 HEAD 为 `214cca830b6e3c8ff03d28dd3545387e88057f55`。可复现源码 seal 的 SHA256 为 `6b86ea82115554016bc3601eeff59881fdfb9f6665e01761fc5e8ffe5b95fd4b`，由 202 个排序后的相对路径及文件内容计算：`src`、`tests`、`examples`、`benches`、`fuzz/fuzz_targets` 下的 Rust 文件；根 `Cargo.lock`、`fuzz/Cargo.lock` 和所有 fixture `Cargo.lock`；根 `Cargo.toml`；以及 `.infra/bin/coverage.sh` 和 `.infra/bin/ci-check.sh`。本地 `qubit-event-bus` 与 `qubit-task` 依赖固定在 commit `387f16df9a1b380946dd559ad7632c66b8c19fa1` 和 `87148632e07ce4136ca1db5eef78db3365f2c27a`。封存材料没有提供可独立检查的原始 manifest，因此该历史运行使用的包版本未复核；当前清单版本为 `0.7.0`。测量时这些变更尚未发布。
 
