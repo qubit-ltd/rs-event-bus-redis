@@ -41,16 +41,15 @@ thiserror = "^2.0"
 rustls = { version = "^0.23", default-features = false, features = ["ring", "std", "tls12"] }
 async-lock = { version = "^3.5", optional = true }
 async-io = { version = "^2.6", optional = true }
-redis = {
-  package = "qubit-redis",
-  version = "=2.0.0-rc.2",
-  default-features = false,
-  features = ["streams", "sentinel", "tls-rustls-webpki-roots"]
-}
-
 qubit-event-bus = { version = "^0.21" }
 qubit-spi = "^0.14"
 qubit-id = { version = "^0.7", default-features = false, features = ["uuid"] }
+
+[dependencies.redis]
+package = "qubit-redis"
+version = "=2.0.0-rc.2"
+default-features = false
+features = ["streams", "sentinel", "tls-rustls-webpki-roots"]
 
 [dev-dependencies]
 futures-lite = "^2.6"
@@ -59,13 +58,13 @@ tempfile = "^3.27"
 testcontainers = { version = "^0.28", features = ["blocking"] }
 rcgen = "^0.13"
 tokio = { version = "^1.54", features = ["rt", "macros"] }
-redis = {
-  package = "qubit-redis",
-  version = "=2.0.0-rc.2",
-  default-features = false,
-  features = ["tokio-rustls-comp", "streams", "sentinel", "tls-rustls-webpki-roots"]
-}
 qubit-retry = "^0.26"
+
+[dev-dependencies.redis]
+package = "qubit-redis"
+version = "=2.0.0-rc.2"
+default-features = false
+features = ["tokio-rustls-comp", "streams", "sentinel", "tls-rustls-webpki-roots"]
 
 [target.'cfg(target_os = "linux")'.dev-dependencies]
 nix = { version = "^0.31", default-features = false, features = ["process", "signal"] }
