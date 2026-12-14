@@ -7,6 +7,8 @@
 // =============================================================================
 //! Generation invariants observed through the production client lease contract.
 #![cfg(feature = "async")]
+use qubit_atomic::atomic::primitive::AtomicBool;
+use qubit_atomic::atomic::primitive::AtomicUsize;
 use std::io::BufRead;
 use std::io::BufReader;
 use std::io::ErrorKind;
@@ -18,9 +20,6 @@ use std::net::TcpListener;
 use std::net::TcpStream;
 use std::sync::Arc;
 use std::sync::Mutex;
-use std::sync::atomic::AtomicBool;
-use std::sync::atomic::AtomicUsize;
-use std::sync::atomic::Ordering;
 use std::thread::JoinHandle;
 use std::thread::sleep;
 use std::thread::spawn;
@@ -77,7 +76,7 @@ impl SetupEndpoint {
         let shared_accepted = Arc::clone(&accepted);
         let worker = spawn(move || {
             let mut workers = Vec::new();
-            while !shared_stop.load(Ordering::SeqCst) {
+            while !shared_stop.load_seq_cst() {
                 match listener.accept() {
                     Ok((socket, _)) => {
                         socket
@@ -86,7 +85,7 @@ impl SetupEndpoint {
                         socket
                             .set_write_timeout(Some(Duration::from_secs(3)))
                             .expect("finite fixture write wait");
-                        shared_accepted.fetch_add(1, Ordering::SeqCst);
+                        shared_accepted.seq_cst().fetch_inc();
                         shared_sockets
                             .lock()
                             .expect("sockets")
@@ -97,13 +96,16 @@ impl SetupEndpoint {
                             let mut reader = BufReader::new(socket);
                             while let Ok(Some(command)) = read_command(&mut reader) {
                                 commands.lock().expect("commands").push(command.clone());
-                                if command[0] == "ECHO" && disconnect.load(Ordering::SeqCst) {
+                                if command[0] == "ECHO" && disconnect.load_seq_cst() {
                                     let _ = reader.get_mut().shutdown(Shutdown::Both);
                                     break;
                                 }
                                 let reply = match command[0].as_str() {
                                     "CLIENT" | "SELECT" => b"+OK\r\n".to_vec(),
-                                    "ECHO" => format!("${}\r\n{}\r\n", command[1].len(), command[1]).into_bytes(),
+                                    "ECHO" => {
+                                        format!("${}\r\n{}\r\n", command[1].len(), command[1])
+                                            .into_bytes()
+                                    }
                                     other => panic!("unexpected fixture command {other}"),
                                 };
                                 if reader.get_mut().write_all(&reply).is_err() {
@@ -112,7 +114,9 @@ impl SetupEndpoint {
                             }
                         }));
                     }
-                    Err(error) if error.kind() == ErrorKind::WouldBlock => sleep(Duration::from_millis(1)),
+                    Err(error) if error.kind() == ErrorKind::WouldBlock => {
+                        sleep(Duration::from_millis(1))
+                    }
                     Err(_) => break,
                 }
             }
@@ -141,7 +145,7 @@ impl Drop for SetupEndpoint {
     ///
     /// Panics if the fixture socket registry is poisoned or a worker panicked.
     fn drop(&mut self) {
-        self.stop.store(true, Ordering::SeqCst);
+        self.stop.store_seq_cst(true);
         for socket in self.sockets.lock().expect("sockets").iter() {
             let _ = socket.shutdown(Shutdown::Both);
         }
@@ -160,19 +164,23 @@ fn test_stale_generation_failure_preserves_new_connection() {
             .get_async_connection(CommandClass::General)
             .await
             .expect("first generation");
-        client.invalidate_async_connection(old.role, old.generation).await;
+        client
+            .invalidate_async_connection(old.role, old.generation)
+            .await;
         let replacement = client
             .get_async_connection(CommandClass::General)
             .await
             .expect("replacement generation");
         assert!(replacement.generation > old.generation);
-        client.invalidate_async_connection(old.role, old.generation).await;
+        client
+            .invalidate_async_connection(old.role, old.generation)
+            .await;
         let still_current = client
             .get_async_connection(CommandClass::General)
             .await
             .expect("replacement survives stale failure");
         assert_eq!(still_current.generation, replacement.generation);
-        assert_eq!(server.accepted.load(Ordering::SeqCst), 2);
+        assert_eq!(server.accepted.load_seq_cst(), 2);
     });
 }
 
@@ -196,7 +204,7 @@ fn test_general_and_settlement_cache_generations_are_isolated() {
             general.generation, settlement.generation,
             "role caches may share generation numbers"
         );
-        assert_eq!(server.accepted.load(Ordering::SeqCst), 2);
+        assert_eq!(server.accepted.load_seq_cst(), 2);
 
         client
             .invalidate_async_connection(AsyncConnectionRole::Settlement, settlement.generation)
@@ -212,7 +220,7 @@ fn test_general_and_settlement_cache_generations_are_isolated() {
             .await
             .expect("settlement cache reconnects independently");
         assert!(replacement_settlement.generation > general.generation);
-        assert_eq!(server.accepted.load(Ordering::SeqCst), 3);
+        assert_eq!(server.accepted.load_seq_cst(), 3);
     });
 }
 
@@ -278,7 +286,8 @@ fn test_async_pipeline_database_and_disconnect_generation_replacement() {
     ]
     .into();
     let client =
-        Client::new(&RedisEventBusConfig::from_provider_options(&settings).expect("settings")).expect("client");
+        Client::new(&RedisEventBusConfig::from_provider_options(&settings).expect("settings"))
+            .expect("client");
     block_on(async {
         let mut old = client
             .get_async_connection(CommandClass::General)
@@ -306,17 +315,25 @@ fn test_async_pipeline_database_and_disconnect_generation_replacement() {
         );
         let observed = server.commands.lock().expect("commands").clone();
         assert!(observed.contains(&vec!["SELECT".into(), "3".into()]));
-        assert_eq!(observed.iter().filter(|command| command[0] == "ECHO").count(), 3);
-        server.disconnect_echo.store(true, Ordering::SeqCst);
+        assert_eq!(
+            observed
+                .iter()
+                .filter(|command| command[0] == "ECHO")
+                .count(),
+            3
+        );
+        server.disconnect_echo.store_seq_cst(true);
         let error = old
             .req_packed_commands(&pipeline, 1, 2)
             .await
             .expect_err("lost pipeline reply");
         assert!(error.is_io_error());
         let failed_generation = old.generation;
-        client.invalidate_async_connection(old.role, failed_generation).await;
+        client
+            .invalidate_async_connection(old.role, failed_generation)
+            .await;
         drop(old);
-        server.disconnect_echo.store(false, Ordering::SeqCst);
+        server.disconnect_echo.store_seq_cst(false);
         let replacement = client
             .get_async_connection(CommandClass::General)
             .await
@@ -333,6 +350,6 @@ fn test_async_pipeline_database_and_disconnect_generation_replacement() {
             .await
             .expect("stale invalidation preserves replacement");
         assert_eq!(current.generation, replacement_generation);
-        assert_eq!(server.accepted.load(Ordering::SeqCst), 2);
+        assert_eq!(server.accepted.load_seq_cst(), 2);
     });
 }
