@@ -7,7 +7,6 @@ authors = ["Haixing Hu <starfish.hu@gmail.com>"]
 license = "Apache-2.0"
 repository = "https://github.com/qubit-ltd/rs-event-bus-redis"
 description = "Synchronous and asynchronous Redis Streams providers for Qubit Event Bus"
-homepage = "https://github.com/qubit-ltd/rs-event-bus-redis"
 documentation = "https://docs.rs/qubit-event-bus-redis"
 readme = "README.md"
 include = [
