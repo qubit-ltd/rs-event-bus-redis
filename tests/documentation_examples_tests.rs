@@ -15,7 +15,6 @@ use std::error::Error;
 use std::io::BufRead;
 use std::io::BufReader;
 use std::io::Write;
-use std::path::Path;
 use std::path::PathBuf;
 use std::process::Command;
 use std::process::Stdio;
@@ -29,19 +28,31 @@ static EXAMPLES_DIR: OnceLock<Result<PathBuf, String>> = OnceLock::new();
 fn examples_dir() -> Result<PathBuf, Box<dyn Error>> {
     let result = EXAMPLES_DIR.get_or_init(|| {
         let executable = current_exe().map_err(|error| error.to_string())?;
-        let profile_dir = executable
+        let build_dir = executable
+            .ancestors()
+            .find(|path| path.file_name().is_some_and(|name| name == "build"))
+            .ok_or_else(|| "integration test executable has no build directory".to_owned())?;
+        let profile_dir = build_dir
             .parent()
-            .and_then(Path::parent)
-            .ok_or_else(|| "integration test executable has no profile directory".to_owned())?;
-        let examples = profile_dir.join("examples");
+            .ok_or_else(|| "Cargo build directory has no profile directory".to_owned())?;
+        let target_dir = profile_dir
+            .parent()
+            .ok_or_else(|| "integration test profile has no target directory".to_owned())?;
         let required = ["sync_orders", "async_orders", "sentinel_orders"];
-        if required
-            .iter()
-            .any(|name| !examples.join(format!("{name}{EXE_SUFFIX}")).is_file())
-        {
-            let target_dir = profile_dir
-                .parent()
-                .ok_or_else(|| "integration test profile has no target directory".to_owned())?;
+        let find_examples = || -> Result<PathBuf, String> {
+            let examples = build_dir
+                .join(env!("CARGO_PKG_NAME"))
+                .join("debug")
+                .join("examples");
+            if required
+                .iter()
+                .all(|name| examples.join(format!("{name}{EXE_SUFFIX}")).is_file())
+            {
+                return Ok(examples);
+            }
+            Err("built facade examples were not found under target/debug/build".to_owned())
+        };
+        if find_examples().is_err() {
             let status = Command::new("cargo")
                 .args([
                     "build",
@@ -59,7 +70,7 @@ fn examples_dir() -> Result<PathBuf, Box<dyn Error>> {
                 return Err(format!("building facade examples exited with {status}"));
             }
         }
-        Ok(examples)
+        find_examples()
     });
     result.as_ref().cloned().map_err(|error| error.clone().into())
 }
