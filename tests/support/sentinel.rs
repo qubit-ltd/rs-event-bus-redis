@@ -489,8 +489,10 @@ fn sentinel_has_healthy_replica(port: u16) -> bool {
     };
     replicas.iter().any(|replica| {
         let fields: std::collections::HashMap<String, String> = replica
-            .chunks_exact(2)
-            .filter_map(|pair| Some((pair.first()?.clone(), pair.get(1)?.clone())))
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .filter_map(|pair| Some((pair[0].clone(), pair[1].clone())))
             .collect();
         fields
             .get("flags")
