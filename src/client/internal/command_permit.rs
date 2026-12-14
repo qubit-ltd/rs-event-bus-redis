@@ -7,6 +7,7 @@
 // =============================================================================
 //! RAII ownership of one short application-operation admission slot.
 use std::sync::Arc;
+
 use super::command_lane::CommandLane;
 use super::resource_budget::ResourceBudget;
 /// Non-cloneable permit; cancellation releases admission, not Redis execution.

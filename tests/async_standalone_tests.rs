@@ -18,8 +18,6 @@ use std::pin::Pin;
 use std::sync::Arc;
 use std::sync::Mutex;
 use std::sync::Weak;
-use qubit_atomic::atomic::primitive::AtomicBool;
-use qubit_atomic::atomic::primitive::AtomicU64;
 use std::sync::mpsc::channel;
 use std::task::Context;
 use std::task::Poll;
@@ -34,6 +32,8 @@ use futures_lite::future::block_on;
 #[cfg(feature = "conformance")]
 use futures_lite::future::poll_once;
 use futures_lite::future::race;
+use qubit_atomic::atomic::primitive::AtomicBool;
+use qubit_atomic::atomic::primitive::AtomicU64;
 use qubit_event_bus::EventBusConfig;
 use qubit_event_bus::error::SpiError;
 use qubit_event_bus::model::ConsumerGroup;

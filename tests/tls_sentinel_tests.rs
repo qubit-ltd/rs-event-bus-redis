@@ -13,10 +13,10 @@ mod support;
 
 use std::any::TypeId;
 use std::error::Error;
-use qubit_atomic::atomic::primitive::AtomicU64;
 use std::time::Duration;
 use std::time::SystemTime;
 
+use qubit_atomic::atomic::primitive::AtomicU64;
 use qubit_event_bus::EventBusConfig;
 use qubit_event_bus::model::ConsumerGroup;
 use qubit_event_bus::model::ContentType;

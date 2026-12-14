@@ -14,8 +14,6 @@ use std::any::TypeId;
 use std::error::Error;
 use std::process::id as process_id;
 use std::sync::Arc;
-use qubit_atomic::atomic::primitive::AtomicU64;
-use qubit_atomic::atomic::primitive::AtomicUsize;
 #[cfg(feature = "sync")]
 use std::thread::sleep;
 use std::time::Duration;
@@ -29,6 +27,8 @@ use futures_lite::future::block_on;
 use futures_lite::future::race;
 #[cfg(feature = "async")]
 use futures_lite::future::yield_now;
+use qubit_atomic::atomic::primitive::AtomicU64;
+use qubit_atomic::atomic::primitive::AtomicUsize;
 #[cfg(feature = "async")]
 use qubit_event_bus::AsyncEventBus;
 #[cfg(feature = "sync")]

@@ -14,7 +14,6 @@ mod support;
 use std::any::TypeId;
 use std::error::Error;
 use std::sync::Arc;
-use qubit_atomic::atomic::primitive::AtomicU64;
 use std::thread::sleep;
 use std::thread::spawn;
 use std::time::Duration;
@@ -26,6 +25,7 @@ use std::time::SystemTime;
 use futures_lite::future::block_on;
 #[cfg(feature = "async")]
 use futures_lite::future::poll_once;
+use qubit_atomic::atomic::primitive::AtomicU64;
 use qubit_event_bus::EventBusConfig;
 use qubit_event_bus::error::SpiError;
 use qubit_event_bus::model::ConsumerGroup;

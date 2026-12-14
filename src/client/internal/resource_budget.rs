@@ -8,6 +8,7 @@
 //! Shared fail-fast admission for application operations and receivers.
 
 use std::sync::Arc;
+
 use qubit_atomic::atomic::primitive::AtomicUsize;
 
 use super::command_class::CommandClass;
@@ -163,27 +164,31 @@ mod tests {
     use std::sync::atomic::Ordering;
     use std::thread;
 
-    use super::acquire;
+    use super::AtomicUsize;
     use super::CommandClass;
     use super::ResourceBudget;
-    use super::AtomicUsize;
+    use super::acquire;
     use crate::error::RedisProviderError;
 
     /// Confirms rejected admission cannot overflow at the inclusive maximum.
     #[test]
     fn test_acquire_rejects_max_counter_without_overflow() {
         let legacy_counter = std::sync::atomic::AtomicUsize::new(usize::MAX - 1);
-        assert!(legacy_counter
-            .fetch_update(Ordering::AcqRel, Ordering::Acquire, |current| {
-                (current < usize::MAX).then_some(current + 1)
+        assert!(
+            legacy_counter
+                .fetch_update(Ordering::AcqRel, Ordering::Acquire, |current| {
+                    (current < usize::MAX).then_some(current + 1)
+                })
+                .is_ok()
+        );
+        assert!(
+            catch_unwind(|| {
+                let _ = legacy_counter.fetch_update(Ordering::AcqRel, Ordering::Acquire, |current| {
+                    (current < usize::MAX).then_some(current + 1)
+                });
             })
-            .is_ok());
-        assert!(catch_unwind(|| {
-            let _ = legacy_counter.fetch_update(Ordering::AcqRel, Ordering::Acquire, |current| {
-                (current < usize::MAX).then_some(current + 1)
-            });
-        })
-        .is_err());
+            .is_err()
+        );
 
         let counter = AtomicUsize::new(usize::MAX - 1);
         assert!(acquire(&counter, usize::MAX, "commands").is_ok());

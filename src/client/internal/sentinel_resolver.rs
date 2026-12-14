@@ -9,10 +9,10 @@
 use std::str::from_utf8;
 #[cfg(feature = "sync")]
 use std::sync::Mutex;
-use qubit_atomic::atomic::primitive::AtomicUsize;
 #[cfg(feature = "sync")]
 use std::time::Duration;
 
+use qubit_atomic::atomic::primitive::AtomicUsize;
 #[cfg(feature = "async")]
 use redis::AsyncConnectionConfig;
 use redis::Client;

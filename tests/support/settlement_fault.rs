@@ -10,9 +10,9 @@
 use std::io::Error as IoError;
 use std::sync::Arc;
 use std::sync::Mutex;
-use qubit_atomic::atomic::primitive::AtomicUsize;
 use std::time::Duration;
 
+use qubit_atomic::atomic::primitive::AtomicUsize;
 use qubit_event_bus::error::SpiError;
 use qubit_event_bus::model::PublishAcknowledgement;
 #[cfg(feature = "async")]

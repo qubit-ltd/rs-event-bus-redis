@@ -10,10 +10,10 @@
 use std::collections::HashMap;
 use std::error::Error;
 use std::fmt;
-use qubit_atomic::atomic::primitive::AtomicU64;
 use std::time::SystemTime;
 use std::time::UNIX_EPOCH;
 
+use qubit_atomic::atomic::primitive::AtomicU64;
 use testcontainers::Container;
 use testcontainers::ContainerRequest;
 use testcontainers::GenericImage;

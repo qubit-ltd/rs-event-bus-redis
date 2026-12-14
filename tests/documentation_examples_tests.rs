@@ -40,10 +40,7 @@ fn examples_dir() -> Result<PathBuf, Box<dyn Error>> {
             .ok_or_else(|| "integration test profile has no target directory".to_owned())?;
         let required = ["sync_orders", "async_orders", "sentinel_orders"];
         let find_examples = || -> Result<PathBuf, String> {
-            let examples = build_dir
-                .join(env!("CARGO_PKG_NAME"))
-                .join("debug")
-                .join("examples");
+            let examples = build_dir.join(env!("CARGO_PKG_NAME")).join("debug").join("examples");
             if required
                 .iter()
                 .all(|name| examples.join(format!("{name}{EXE_SUFFIX}")).is_file())

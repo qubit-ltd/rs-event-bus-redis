@@ -11,8 +11,9 @@ use std::error::Error;
 use std::fs;
 use std::path::PathBuf;
 use std::process::Command;
-use qubit_atomic::atomic::primitive::AtomicU64;
 use std::time::Duration;
+
+use qubit_atomic::atomic::primitive::AtomicU64;
 
 use super::fixture_process::run_logged;
 

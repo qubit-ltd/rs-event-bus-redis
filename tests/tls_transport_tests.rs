@@ -12,9 +12,9 @@
 mod support;
 
 use std::error::Error;
-use qubit_atomic::atomic::primitive::AtomicU64;
 use std::time::SystemTime;
 
+use qubit_atomic::atomic::primitive::AtomicU64;
 use qubit_event_bus::model::ContentType;
 use qubit_event_bus::model::EventId;
 use qubit_event_bus::model::Headers;

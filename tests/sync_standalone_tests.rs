@@ -14,12 +14,12 @@ mod support;
 use std::any::TypeId;
 use std::error::Error;
 use std::sync::Arc;
-use qubit_atomic::atomic::primitive::AtomicU64;
 use std::sync::mpsc::channel;
 use std::thread::spawn;
 use std::time::Duration;
 use std::time::SystemTime;
 
+use qubit_atomic::atomic::primitive::AtomicU64;
 use qubit_event_bus::EventBusConfig;
 use qubit_event_bus::model::ConsumerGroup;
 use qubit_event_bus::model::ContentType;

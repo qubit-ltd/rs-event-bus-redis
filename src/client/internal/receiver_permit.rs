@@ -7,6 +7,7 @@
 // =============================================================================
 //! Receiver admission separate from tokens and Redis pending entries.
 use std::sync::Arc;
+
 use super::resource_budget::ResourceBudget;
 /// Non-cloneable receiver slot released by setup failure, close, or drop.
 pub(crate) struct ReceiverPermit {

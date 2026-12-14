@@ -20,11 +20,12 @@ use std::net::TcpListener;
 use std::net::TcpStream;
 use std::sync::Arc;
 use std::sync::Mutex;
-use qubit_atomic::atomic::primitive::AtomicBool;
 use std::thread::JoinHandle;
 use std::thread::sleep;
 use std::thread::spawn;
 use std::time::Duration;
+
+use qubit_atomic::atomic::primitive::AtomicBool;
 
 /// One command's response, including loss of the connection before a reply.
 pub enum Reply {

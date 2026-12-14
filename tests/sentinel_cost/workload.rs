@@ -15,8 +15,8 @@ use std::io::Write;
 use std::path::Path;
 use std::process::Command;
 use std::process::Stdio;
-use qubit_atomic::atomic::primitive::AtomicU64;
 
+use qubit_atomic::atomic::primitive::AtomicU64;
 use qubit_event_bus::model::ProviderOptions;
 use qubit_event_bus_redis::diagnostics::RedisProviderDiagnostics;
 

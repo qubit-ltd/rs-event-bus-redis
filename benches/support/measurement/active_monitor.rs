@@ -9,12 +9,12 @@
 
 use std::error::Error;
 use std::sync::Arc;
-use qubit_atomic::atomic::primitive::AtomicBool;
-use qubit_atomic::atomic::primitive::AtomicU64;
 use std::thread;
 use std::thread::JoinHandle;
 use std::time::Duration;
 
+use qubit_atomic::atomic::primitive::AtomicBool;
+use qubit_atomic::atomic::primitive::AtomicU64;
 use redis::Client;
 
 use super::snapshot::Snapshot;
