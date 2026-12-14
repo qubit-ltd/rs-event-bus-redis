@@ -40,17 +40,22 @@ fn examples_dir() -> Result<PathBuf, Box<dyn Error>> {
             .ok_or_else(|| "integration test profile has no target directory".to_owned())?;
         let required = ["sync_orders", "async_orders", "sentinel_orders"];
         let find_examples = || -> Result<PathBuf, String> {
-            let examples = build_dir
-                .join(env!("CARGO_PKG_NAME"))
-                .join("debug")
-                .join("examples");
-            if required
-                .iter()
-                .all(|name| examples.join(format!("{name}{EXE_SUFFIX}")).is_file())
-            {
-                return Ok(examples);
+            let candidates = [
+                profile_dir.join("examples"),
+                build_dir
+                    .join(env!("CARGO_PKG_NAME"))
+                    .join("debug")
+                    .join("examples"),
+            ];
+            for examples in candidates {
+                if required
+                    .iter()
+                    .all(|name| examples.join(format!("{name}{EXE_SUFFIX}")).is_file())
+                {
+                    return Ok(examples);
+                }
             }
-            Err("built facade examples were not found under target/debug/build".to_owned())
+            Err("built facade examples were not found in Cargo's examples directories".to_owned())
         };
         if find_examples().is_err() {
             let status = Command::new("cargo")
