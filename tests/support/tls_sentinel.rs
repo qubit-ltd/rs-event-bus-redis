@@ -750,7 +750,7 @@ fn sentinel_has_healthy_replica(port: u16, tls: bool, ca_path: &str) -> bool {
             .as_chunks::<2>()
             .0
             .iter()
-            .filter_map(|pair| Some((pair[0].clone(), pair[1].clone())))
+            .map(|pair| (pair[0].clone(), pair[1].clone()))
             .collect();
         fields
             .get("flags")
