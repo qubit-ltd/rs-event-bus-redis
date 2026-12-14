@@ -8,8 +8,7 @@
 //! Shared fail-fast admission for application operations and receivers.
 
 use std::sync::Arc;
-use std::sync::atomic::AtomicUsize;
-use std::sync::atomic::Ordering;
+use qubit_atomic::atomic::primitive::AtomicUsize;
 
 use super::command_class::CommandClass;
 use super::command_lane::CommandLane;
@@ -38,19 +37,19 @@ impl ResourceBudget {
     /// Reads occupied general-lane slots, including general-lane settlements.
     #[must_use]
     pub(crate) fn general_in_flight(&self) -> u64 {
-        u64::try_from(self.commands.load(Ordering::Relaxed)).unwrap_or(u64::MAX)
+        u64::try_from(self.commands.load_relaxed()).unwrap_or(u64::MAX)
     }
 
     /// Reads occupied reserved settlement slots.
     #[must_use]
     pub(crate) fn settlement_in_flight(&self) -> u64 {
-        u64::try_from(self.reserved_settlements.load(Ordering::Relaxed)).unwrap_or(u64::MAX)
+        u64::try_from(self.reserved_settlements.load_relaxed()).unwrap_or(u64::MAX)
     }
 
     /// Reads active receiver leases.
     #[must_use]
     pub(crate) fn active_receivers(&self) -> u64 {
-        u64::try_from(self.receivers.load(Ordering::Relaxed)).unwrap_or(u64::MAX)
+        u64::try_from(self.receivers.load_relaxed()).unwrap_or(u64::MAX)
     }
 
     /// Creates empty admission counters with validated finite caps.
@@ -150,9 +149,7 @@ impl ResourceBudget {
 /// Returns resource exhaustion without changing the counter when it is full.
 fn acquire(counter: &AtomicUsize, limit: usize, resource: &'static str) -> Result<(), RedisProviderError> {
     counter
-        .fetch_update(Ordering::AcqRel, Ordering::Acquire, |current| {
-            (current < limit).then_some(current + 1)
-        })
+        .try_fetch_inc_up_to(limit)
         .map(|_| ())
         .map_err(|_| RedisProviderError::ResourceLimit { resource })
 }
@@ -166,9 +163,36 @@ mod tests {
     use std::sync::atomic::Ordering;
     use std::thread;
 
+    use super::acquire;
     use super::CommandClass;
     use super::ResourceBudget;
+    use super::AtomicUsize;
     use crate::error::RedisProviderError;
+
+    /// Confirms rejected admission cannot overflow at the inclusive maximum.
+    #[test]
+    fn test_acquire_rejects_max_counter_without_overflow() {
+        let legacy_counter = std::sync::atomic::AtomicUsize::new(usize::MAX - 1);
+        assert!(legacy_counter
+            .fetch_update(Ordering::AcqRel, Ordering::Acquire, |current| {
+                (current < usize::MAX).then_some(current + 1)
+            })
+            .is_ok());
+        assert!(catch_unwind(|| {
+            let _ = legacy_counter.fetch_update(Ordering::AcqRel, Ordering::Acquire, |current| {
+                (current < usize::MAX).then_some(current + 1)
+            });
+        })
+        .is_err());
+
+        let counter = AtomicUsize::new(usize::MAX - 1);
+        assert!(acquire(&counter, usize::MAX, "commands").is_ok());
+        assert!(matches!(
+            acquire(&counter, usize::MAX, "commands"),
+            Err(RedisProviderError::ResourceLimit { resource: "commands" })
+        ));
+        assert_eq!(counter.load_relaxed(), usize::MAX);
+    }
 
     /// Verifies that general work cannot consume capacity reserved for ACKs.
     #[test]
@@ -190,8 +214,8 @@ mod tests {
         ));
         drop(settlement);
         drop(general);
-        assert_eq!(budget.commands.load(Ordering::Acquire), 0);
-        assert_eq!(budget.reserved_settlements.load(Ordering::Acquire), 0);
+        assert_eq!(budget.commands.load(), 0);
+        assert_eq!(budget.reserved_settlements.load(), 0);
     }
 
     /// Keeps every contender alive until all have attempted general admission.
@@ -221,7 +245,7 @@ mod tests {
             .filter(|ok| *ok)
             .count();
         assert_eq!(admitted, 3, "only the unreserved general lane admits work");
-        assert_eq!(budget.commands.load(Ordering::Acquire), 0);
+        assert_eq!(budget.commands.load(), 0);
     }
 
     /// Panic unwinding drops the permit and restores its exact lane.
@@ -233,7 +257,7 @@ mod tests {
             panic!("intentional unwind after admission");
         }));
         assert!(result.is_err());
-        assert_eq!(budget.reserved_settlements.load(Ordering::Acquire), 0);
+        assert_eq!(budget.reserved_settlements.load(), 0);
         assert!(budget.try_command(CommandClass::Settlement).is_ok());
     }
 }

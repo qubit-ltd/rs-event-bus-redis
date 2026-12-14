@@ -7,8 +7,6 @@
 // =============================================================================
 //! RAII ownership of one short application-operation admission slot.
 use std::sync::Arc;
-use std::sync::atomic::Ordering;
-
 use super::command_lane::CommandLane;
 use super::resource_budget::ResourceBudget;
 /// Non-cloneable permit; cancellation releases admission, not Redis execution.
@@ -29,8 +27,8 @@ impl Drop for CommandPermit {
     #[inline]
     fn drop(&mut self) {
         match self.lane {
-            CommandLane::General => self.budget.commands.fetch_sub(1, Ordering::AcqRel),
-            CommandLane::ReservedSettlement => self.budget.reserved_settlements.fetch_sub(1, Ordering::AcqRel),
+            CommandLane::General => self.budget.commands.fetch_dec(),
+            CommandLane::ReservedSettlement => self.budget.reserved_settlements.fetch_dec(),
         };
     }
 }

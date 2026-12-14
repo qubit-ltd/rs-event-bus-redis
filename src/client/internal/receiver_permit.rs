@@ -7,8 +7,6 @@
 // =============================================================================
 //! Receiver admission separate from tokens and Redis pending entries.
 use std::sync::Arc;
-use std::sync::atomic::Ordering;
-
 use super::resource_budget::ResourceBudget;
 /// Non-cloneable receiver slot released by setup failure, close, or drop.
 pub(crate) struct ReceiverPermit {
@@ -19,6 +17,6 @@ pub(crate) struct ReceiverPermit {
 impl Drop for ReceiverPermit {
     /// Releases the slot without acknowledging or deleting Redis records.
     fn drop(&mut self) {
-        self.budget.receivers.fetch_sub(1, Ordering::AcqRel);
+        self.budget.receivers.fetch_dec();
     }
 }
