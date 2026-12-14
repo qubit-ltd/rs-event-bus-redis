@@ -205,8 +205,8 @@ impl AsyncEventSubscriptionSpi for AsyncObservedReceiver {
             "token stays with its original Redis receiver"
         );
         let address = token as *const SettlementToken as usize;
-        // Derive owned observation data before returning a future, just like the SPI
-        // contract.
+        // Derive owned observation data before returning a future, just like
+        // the SPI contract.
         let future = if self.fail_before_settle {
             Box::pin(async { Err(permanent_failure()) }) as SpiFuture<'a, Result<(), SpiError>>
         } else {

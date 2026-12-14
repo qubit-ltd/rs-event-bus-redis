@@ -127,7 +127,8 @@ struct Fixture {
 }
 impl Fixture {
     fn start() -> Result<Self, Box<dyn Error>> {
-        // Never fall back to a developer Redis or silently skip unavailable Docker.
+        // Never fall back to a developer Redis or silently skip unavailable
+        // Docker.
         let server = RedisServer::start()?;
         let unique = format!("{}-{}", process_id(), IDS.relaxed().fetch_inc());
         Ok(Self {
@@ -140,7 +141,8 @@ impl Fixture {
         let options: ProviderOptions = [
             ("redis.url".into(), url.into()),
             ("redis.namespace".into(), self.namespace.clone()),
-            // Immediate claim is intentional: a new consumer must recover the closed owner's PEL.
+            // Immediate claim is intentional: a new consumer must recover the
+            // closed owner's PEL.
             ("redis.claim_min_idle_ms".into(), "0".into()),
         ]
         .into();

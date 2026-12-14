@@ -225,7 +225,8 @@ impl SentinelFixture {
                 let role: String = match cmd("INFO").arg("replication").query(replica) {
                     Ok(role) => role,
                     Err(error) if error.is_io_error() => {
-                        // Sentinel promotion deliberately closes normal clients.
+                        // Sentinel promotion deliberately closes normal
+                        // clients.
                         let remaining = deadline.saturating_duration_since(Instant::now());
                         *replica = Client::open(self.replica.url())?
                             .get_connection_with_timeout(remaining.min(Duration::from_secs(2)))?;

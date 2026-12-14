@@ -479,11 +479,13 @@ impl AsyncEventSubscriptionSpi for Subscription {
                     .get_async_connection(CommandClass::Settlement)
                     .await
                     .map_err(|error| spi_error("settle", &topic, error))?;
-                // No await separates fixing intent from first polling settlement I/O.
+                // No await separates fixing intent from first polling
+                // settlement I/O.
                 *lock_state(&state.progress, &topic, "settle", "settlement lock")? =
                     SettlementProgress::AckPending(disposition);
                 let command = settlement_command(&state.stream, &state.group, &self.consumer, &state.message_id);
-                // Preserve nested errors as malformed replies rather than rejecting EVAL.
+                // Preserve nested errors as malformed replies rather than
+                // rejecting EVAL.
                 let result = connection.send_packed_command(&command).await;
                 match result {
                     Ok(Value::ServerError(error)) => {
@@ -542,7 +544,8 @@ impl AsyncEventSubscriptionSpi for Subscription {
                     }
                 }
             }
-            // A successful reply and both local mutations share one no-await boundary.
+            // A successful reply and both local mutations share one no-await
+            // boundary.
             state
                 .commit(disposition)
                 .map_err(|label| spi_error("settle", &topic, RedisProviderError::Operation(label)))?;
@@ -1200,7 +1203,8 @@ mod tests {
                     SettlementProgress::AckPending(DeliveryDisposition::Accept)
                 );
                 let poisoned = Arc::clone(&recovery);
-                // Internal fault injection targets local bookkeeping after real Redis ACK.
+                // Internal fault injection targets local bookkeeping after real
+                // Redis ACK.
                 assert!(
                     spawn(move || {
                         let _guard = poisoned.lock().expect("recovery initially healthy");

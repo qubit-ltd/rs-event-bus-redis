@@ -187,15 +187,16 @@ fn test_tombstone_scan_progress_and_reset_preserve_gap_debt_and_delivery_capacit
     entry.map = [("wire".into(), Value::BulkString(wire))].into();
     state.defer_claim(entry);
 
-    // A bounded tombstone page retains its position while a claim waits behind a
-    // Gap.
+    // A bounded tombstone page retains its position while a claim waits behind
+    // a Gap.
     assert_eq!(state.tombstone_cursor(), "4-0");
     assert_eq!(state.pending_cursor(), "2-0");
     assert_eq!(state.claim_cursor(), "9-0");
     assert_eq!(state.active_len(), 1);
     assert!(!state.can_deliver("1-0"));
 
-    // Retry restarts own-pending recovery without discarding other scan progress.
+    // Retry restarts own-pending recovery without discarding other scan
+    // progress.
     state.mark_retry("1-0");
     assert_eq!(state.pending_cursor(), "0-0");
     assert_eq!(state.tombstone_cursor(), "4-0");

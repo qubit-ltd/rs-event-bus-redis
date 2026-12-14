@@ -98,7 +98,8 @@ where
         match poll(guard.child_mut()) {
             Ok(Some(status)) => {
                 // waitid(WNOWAIT) leaves the leader as a zombie until this
-                // group kill completes, so the process-group id cannot be reused.
+                // group kill completes, so the process-group id cannot be
+                // reused.
                 guard.terminate_and_wait()?;
                 let mut output = String::new();
                 File::open(&stdout_path)?.read_to_string(&mut output)?;

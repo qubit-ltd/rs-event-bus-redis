@@ -211,7 +211,8 @@ impl EventSubscriptionSpi for Subscription {
                 driver.resume_pending();
             }
             loop {
-                // Release the guard before read_entry acquires recovery state again.
+                // Release the guard before read_entry acquires recovery state
+                // again.
                 let deferred = {
                     let mut recovery = lock_state(&self.recovery, &self.topic, "receive", "recovery lock")?;
                     recovery
@@ -477,11 +478,13 @@ impl EventSubscriptionSpi for Subscription {
                 .client
                 .get_connection(CommandClass::Settlement)
                 .map_err(|error| spi_error("settle", Some(&self.topic), error))?;
-            // The connection is ready: any following failure may follow a sent settlement.
+            // The connection is ready: any following failure may follow a sent
+            // settlement.
             *lock_state(&state.progress, &self.topic, "settle", "settlement lock")? =
                 SettlementProgress::AckPending(disposition);
             let command = settlement_command(&state.stream, &state.group, &self.consumer, &state.message_id);
-            // Preserve nested errors as malformed replies rather than rejecting EVAL.
+            // Preserve nested errors as malformed replies rather than rejecting
+            // EVAL.
             let result = connection.req_command(&command);
             match result {
                 Ok(Value::ServerError(error)) => {
@@ -1063,7 +1066,8 @@ mod tests {
                 SettlementProgress::AckPending(DeliveryDisposition::Accept)
             );
             let poisoned = Arc::clone(&recovery);
-            // Internal fault injection targets local bookkeeping after real Redis ACK.
+            // Internal fault injection targets local bookkeeping after real
+            // Redis ACK.
             assert!(
                 spawn(move || {
                     let _guard = poisoned.lock().expect("recovery initially healthy");

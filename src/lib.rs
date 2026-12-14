@@ -46,36 +46,32 @@
 //! network connection:
 //!
 //! ```
-//! fn main() {
-//!     #[cfg(feature = "sync")]
-//!     {
-//!         use qubit_event_bus::EventBusConfig;
-//!         use qubit_event_bus_redis::sync::RedisEventBusProvider;
-//!         use qubit_spi::ServiceProvider;
+//! #[cfg(feature = "sync")]
+//! {
+//!     use qubit_event_bus::EventBusConfig;
+//!     use qubit_event_bus_redis::sync::RedisEventBusProvider;
+//!     use qubit_spi::ServiceProvider;
 //!
-//!         let bus = RedisEventBusProvider
-//!             .create_configured(&EventBusConfig::default())
-//!             .expect("valid default settings");
-//!     }
+//!     let bus = RedisEventBusProvider
+//!         .create_configured(&EventBusConfig::default())
+//!         .expect("valid default settings");
 //! }
 //! ```
 //!
 //! With the `async` feature, the same lazy construction is runtime-neutral:
 //!
 //! ```
-//! fn main() {
-//!     #[cfg(feature = "async")]
-//!     futures_lite::future::block_on(async {
-//!         use qubit_event_bus::EventBusConfig;
-//!         use qubit_event_bus_redis::r#async::AsyncRedisEventBusProvider;
-//!         use qubit_spi::AsyncServiceProvider;
+//! #[cfg(feature = "async")]
+//! futures_lite::future::block_on(async {
+//!     use qubit_event_bus::EventBusConfig;
+//!     use qubit_event_bus_redis::r#async::AsyncRedisEventBusProvider;
+//!     use qubit_spi::AsyncServiceProvider;
 //!
-//!         let bus = AsyncRedisEventBusProvider
-//!             .create_configured(&EventBusConfig::default())
-//!             .await
-//!             .expect("valid default settings");
-//!     });
-//! }
+//!     let bus = AsyncRedisEventBusProvider
+//!         .create_configured(&EventBusConfig::default())
+//!         .await
+//!         .expect("valid default settings");
+//! });
 //! ```
 //!
 //! # Delivery boundaries

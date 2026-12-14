@@ -187,7 +187,8 @@ fn start_container(
     let container_name = unique_container_name();
     request.with_container_name(&container_name).start().map_err(|source| {
         // StartContainer can fail after Docker creates a container but before
-        // Testcontainers returns its RAII handle. Remove that owned attempt by name.
+        // Testcontainers returns its RAII handle. Remove that owned attempt by
+        // name.
         let cleanup = cleanup_failed_container(&container_name).err();
         let mut error = classify_start_error(image_tag, source);
         match &mut error {

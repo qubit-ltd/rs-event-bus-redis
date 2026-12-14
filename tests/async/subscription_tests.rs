@@ -276,7 +276,8 @@ fn test_settle_cancelled_applied_xack_preserves_intent_and_same_retry_releases_s
             receiver.receive(Duration::ZERO).await?,
             ReceiveOutcome::TimedOut
         ));
-        // The cancelled multiplexed connection may still be consuming its lost reply.
+        // The cancelled multiplexed connection may still be consuming its lost
+        // reply.
         let _ = receiver.settle(token, DeliveryDisposition::Accept).await;
         receiver.settle(token, DeliveryDisposition::Accept).await?;
         receiver.settle(token, DeliveryDisposition::Accept).await?;

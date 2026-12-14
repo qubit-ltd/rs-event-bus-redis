@@ -1014,8 +1014,9 @@ mod tests {
                 .expect("initial normal socket"),
         );
         assert_eq!(client.sync_pool.idle.lock().expect("pool").len(), 1);
-        // Internal OS/socket-configuration failure injection only: public options
-        // reject zero. This tests failed checkout cleanup, not a valid user setting.
+        // Internal OS/socket-configuration failure injection only: public
+        // options reject zero. This tests failed checkout cleanup, not a valid
+        // user setting.
         let valid_timeout = client.policy.command_timeout;
         client.policy.command_timeout = Duration::ZERO;
         let error = match client.get_connection(CommandClass::General) {

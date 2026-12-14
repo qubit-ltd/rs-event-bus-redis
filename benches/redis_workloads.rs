@@ -66,7 +66,8 @@ fn main() -> Result<(), Box<dyn Error>> {
                 if !selected("REDIS_BENCH_LIMITS", limits) {
                     continue;
                 }
-                // The old provider rejects the new limit options; compare defaults only.
+                // The old provider rejects the new limit options; compare
+                // defaults only.
                 if label == "before" && limits == "limited" {
                     continue;
                 }

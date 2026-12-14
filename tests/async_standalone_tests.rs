@@ -1066,7 +1066,8 @@ impl CancelOnWakerClone {
     /// Returns an owned waker whose callbacks balance each raw Arc reference.
     fn into_waker(self: Arc<Self>) -> Waker {
         let raw = RawWaker::new(Arc::into_raw(self).cast(), &Self::VTABLE);
-        // SAFETY: the vtable maintains the live Arc reference represented by raw.
+        // SAFETY: the vtable maintains the live Arc reference represented by
+        // raw.
         unsafe { Waker::from_raw(raw) }
     }
 
