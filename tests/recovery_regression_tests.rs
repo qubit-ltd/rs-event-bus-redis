@@ -14,8 +14,7 @@ mod support;
 use std::any::TypeId;
 use std::error::Error;
 use std::sync::Arc;
-use std::sync::atomic::AtomicU64;
-use std::sync::atomic::Ordering;
+use qubit_atomic::atomic::primitive::AtomicU64;
 use std::thread::sleep;
 use std::thread::spawn;
 use std::time::Duration;
@@ -72,7 +71,7 @@ use redis::streams::StreamRangeReply;
 use support::controlled_redis::proxy::ControlledRedis;
 use support::redis_server::RedisServer;
 
-static SUBSCRIPTION_IDS: AtomicU64 = AtomicU64::new(10_000);
+static SUBSCRIPTION_IDS: AtomicU64 = AtomicU64::const_new(10_000);
 
 fn snapshot(namespace: &str) -> RedisProviderSnapshot {
     RedisProviderDiagnostics::snapshots()
@@ -458,7 +457,7 @@ fn request_at(
     start_position: StartPosition,
 ) -> Result<SpiSubscriptionRequest, Box<dyn Error>> {
     Ok(SpiSubscriptionRequest::new(
-        Id::new(SUBSCRIPTION_IDS.fetch_add(1, Ordering::Relaxed)),
+        Id::new(SUBSCRIPTION_IDS.relaxed().fetch_inc()),
         TopicAddress::new(topic)?,
         SubscriberId::new(subscriber)?,
         Some(ConsumerGroup::new(group)?),

@@ -10,8 +10,7 @@
 use std::collections::HashMap;
 use std::error::Error;
 use std::fmt;
-use std::sync::atomic::AtomicU64;
-use std::sync::atomic::Ordering;
+use qubit_atomic::atomic::primitive::AtomicU64;
 use std::time::SystemTime;
 use std::time::UNIX_EPOCH;
 
@@ -211,7 +210,7 @@ fn start_container(
 }
 
 fn unique_container_name() -> String {
-    static ATTEMPT: AtomicU64 = AtomicU64::new(0);
+    static ATTEMPT: AtomicU64 = AtomicU64::const_new(0);
     let timestamp = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()
@@ -219,7 +218,7 @@ fn unique_container_name() -> String {
     format!(
         "rer-redis-{}-{timestamp}-{}",
         std::process::id(),
-        ATTEMPT.fetch_add(1, Ordering::Relaxed)
+        ATTEMPT.relaxed().fetch_inc()
     )
 }
 

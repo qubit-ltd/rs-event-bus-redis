@@ -18,9 +18,8 @@ use std::pin::Pin;
 use std::sync::Arc;
 use std::sync::Mutex;
 use std::sync::Weak;
-use std::sync::atomic::AtomicBool;
-use std::sync::atomic::AtomicU64;
-use std::sync::atomic::Ordering;
+use qubit_atomic::atomic::primitive::AtomicBool;
+use qubit_atomic::atomic::primitive::AtomicU64;
 use std::sync::mpsc::channel;
 use std::task::Context;
 use std::task::Poll;
@@ -77,7 +76,7 @@ use redis::streams::StreamPendingCountReply;
 use support::controlled_redis::proxy::ControlledRedis;
 use support::redis_server::RedisServer;
 
-static SUBSCRIPTION_IDS: AtomicU64 = AtomicU64::new(100);
+static SUBSCRIPTION_IDS: AtomicU64 = AtomicU64::const_new(100);
 
 #[test]
 fn test_async_close_makes_future_receives_return_closed() -> Result<(), Box<dyn Error>> {
@@ -252,7 +251,7 @@ fn request_at(
     start_position: StartPosition,
 ) -> Result<SpiSubscriptionRequest, Box<dyn Error>> {
     Ok(SpiSubscriptionRequest::new(
-        Id::new(SUBSCRIPTION_IDS.fetch_add(1, Ordering::Relaxed)),
+        Id::new(SUBSCRIPTION_IDS.relaxed().fetch_inc()),
         TopicAddress::new(topic)?,
         SubscriberId::new(subscriber)?,
         Some(ConsumerGroup::new("workers")?),
@@ -1005,7 +1004,7 @@ impl CancelReceive {
     /// Marks this signal cancelled and wakes its waiter; panics if the local
     /// waker mutex is poisoned, without issuing network operations.
     fn cancel(&self) {
-        self.cancelled.store(true, Ordering::SeqCst);
+        self.cancelled.store_seq_cst(true);
         if let Some(waker) = self.waker.lock().expect("cancel waker lock is healthy").take() {
             waker.wake();
         }
@@ -1020,11 +1019,11 @@ impl Future for WaitForCancel {
     /// Reads this signal and registers `context` while pending; returns
     /// cancellation as None and panics only if the local mutex is poisoned.
     fn poll(self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<Self::Output> {
-        if self.0.cancelled.load(Ordering::SeqCst) {
+        if self.0.cancelled.load_seq_cst() {
             Poll::Ready(None)
         } else {
             *self.0.waker.lock().expect("cancel waker lock is healthy") = Some(context.waker().clone());
-            if self.0.cancelled.load(Ordering::SeqCst) {
+            if self.0.cancelled.load_seq_cst() {
                 Poll::Ready(None)
             } else {
                 Poll::Pending
@@ -1041,11 +1040,11 @@ impl Future for WaitForSettleCancel {
     /// Reads this signal and registers `context` while pending; returns
     /// cancellation as None and panics only if the local mutex is poisoned.
     fn poll(self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<Self::Output> {
-        if self.0.cancelled.load(Ordering::SeqCst) {
+        if self.0.cancelled.load_seq_cst() {
             Poll::Ready(None)
         } else {
             *self.0.waker.lock().expect("cancel waker lock is healthy") = Some(context.waker().clone());
-            if self.0.cancelled.load(Ordering::SeqCst) {
+            if self.0.cancelled.load_seq_cst() {
                 Poll::Ready(None)
             } else {
                 Poll::Pending
@@ -1082,7 +1081,7 @@ impl CancelOnWakerClone {
         let pointer = data.cast::<Self>();
         // SAFETY: each live raw waker owns an Arc reference to this allocation.
         let state = unsafe { &*pointer };
-        state.clone_entered.store(true, Ordering::SeqCst);
+        state.clone_entered.store_seq_cst(true);
         state
             .signal
             .upgrade()
@@ -1099,7 +1098,7 @@ impl CancelOnWakerClone {
     unsafe fn wake_raw(data: *const ()) {
         // SAFETY: wake consumes the reference transferred by into_raw or clone.
         let state = unsafe { Arc::from_raw(data.cast::<Self>()) };
-        state.wake_count.fetch_add(1, Ordering::SeqCst);
+        state.wake_count.seq_cst().fetch_inc();
     }
 
     /// Records a wake without consuming the reference represented by `data`.
@@ -1108,7 +1107,7 @@ impl CancelOnWakerClone {
     unsafe fn wake_by_ref_raw(data: *const ()) {
         // SAFETY: wake_by_ref preserves the caller's live Arc reference.
         let state = unsafe { &*data.cast::<Self>() };
-        state.wake_count.fetch_add(1, Ordering::SeqCst);
+        state.wake_count.seq_cst().fetch_inc();
     }
 
     /// Drops the single owned Arc reference represented by `data`.
@@ -1137,9 +1136,9 @@ fn assert_cancel_during_waker_registration<T>(
     let waker = Arc::clone(&state).into_waker();
     let mut context = Context::from_waker(&waker);
     let result = Pin::new(&mut wait).poll(&mut context);
-    assert!(state.clone_entered.load(Ordering::SeqCst));
-    assert!(signal.cancelled.load(Ordering::SeqCst));
-    assert_eq!(state.wake_count.load(Ordering::SeqCst), 0);
+    assert!(state.clone_entered.load_seq_cst());
+    assert!(signal.cancelled.load_seq_cst());
+    assert_eq!(state.wake_count.load_seq_cst(), 0);
     assert!(
         matches!(result, Poll::Ready(None)),
         "cancellation during waker registration must complete the current poll"
@@ -1199,7 +1198,7 @@ fn test_async_existing_consumer_group_is_not_retried() -> Result<(), Box<dyn Err
         let resume_options = ProviderOptions::from([("redis.existing_group_start".into(), "resume".into())]);
         let mut resumed = bus
             .subscribe(SpiSubscriptionRequest::new(
-                Id::new(SUBSCRIPTION_IDS.fetch_add(1, Ordering::Relaxed)),
+                Id::new(SUBSCRIPTION_IDS.relaxed().fetch_inc()),
                 TopicAddress::new("busy-group")?,
                 SubscriberId::new("worker-c")?,
                 Some(ConsumerGroup::new("workers")?),
@@ -1229,7 +1228,7 @@ fn test_async_existing_consumer_group_is_not_retried() -> Result<(), Box<dyn Err
         let before_new = xgroup_command_calls(&server)?;
         let mut newest = bus
             .subscribe(SpiSubscriptionRequest::new(
-                Id::new(SUBSCRIPTION_IDS.fetch_add(1, Ordering::Relaxed)),
+                Id::new(SUBSCRIPTION_IDS.relaxed().fetch_inc()),
                 TopicAddress::new("busy-group")?,
                 SubscriberId::new("worker-d")?,
                 Some(ConsumerGroup::new("workers")?),
@@ -1459,7 +1458,7 @@ fn test_async_replay_from_stream_position_and_new_tail() -> Result<(), Box<dyn E
             .await?;
         let mut at = bus
             .subscribe(SpiSubscriptionRequest::new(
-                Id::new(SUBSCRIPTION_IDS.fetch_add(1, Ordering::Relaxed)),
+                Id::new(SUBSCRIPTION_IDS.relaxed().fetch_inc()),
                 TopicAddress::new("async-positions")?,
                 SubscriberId::new("at-position")?,
                 Some(ConsumerGroup::new("position-group")?),
@@ -1479,7 +1478,7 @@ fn test_async_replay_from_stream_position_and_new_tail() -> Result<(), Box<dyn E
 
         let mut new = bus
             .subscribe(SpiSubscriptionRequest::new(
-                Id::new(SUBSCRIPTION_IDS.fetch_add(1, Ordering::Relaxed)),
+                Id::new(SUBSCRIPTION_IDS.relaxed().fetch_inc()),
                 TopicAddress::new("async-positions")?,
                 SubscriberId::new("new-position")?,
                 Some(ConsumerGroup::new("new-position-group")?),
@@ -1788,7 +1787,7 @@ fn group_request_at(
     start_position: StartPosition,
 ) -> SpiSubscriptionRequest {
     SpiSubscriptionRequest::new(
-        Id::new(SUBSCRIPTION_IDS.fetch_add(1, Ordering::Relaxed)),
+        Id::new(SUBSCRIPTION_IDS.relaxed().fetch_inc()),
         TopicAddress::new(topic).expect("static topic is valid"),
         SubscriberId::new(subscriber).expect("static subscriber is valid"),
         Some(ConsumerGroup::new(group).expect("static group is valid")),

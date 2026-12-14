@@ -13,9 +13,8 @@ use std::net::Shutdown;
 use std::net::TcpListener;
 use std::net::TcpStream;
 use std::sync::Arc;
-use std::sync::atomic::AtomicBool;
-use std::sync::atomic::AtomicU64;
-use std::sync::atomic::Ordering;
+use qubit_atomic::atomic::primitive::AtomicBool;
+use qubit_atomic::atomic::primitive::AtomicU64;
 use std::thread;
 use std::thread::JoinHandle;
 use std::time::Duration;
@@ -55,10 +54,10 @@ impl SentinelConnectionCounter {
         let thread_stop = Arc::clone(&stop);
         let worker = thread::spawn(move || {
             let mut connections = Vec::new();
-            while !thread_stop.load(Ordering::SeqCst) {
+            while !thread_stop.load_seq_cst() {
                 match listener.accept() {
                     Ok((client, _)) => {
-                        thread_accepted.fetch_add(1, Ordering::SeqCst);
+                        thread_accepted.seq_cst().fetch_inc();
                         connections.push(thread::spawn(move || {
                             if let Ok(server) = TcpStream::connect(("127.0.0.1", target_port)) {
                                 relay(client, server);
@@ -88,13 +87,13 @@ impl SentinelConnectionCounter {
     }
 
     fn accepted(&self) -> u64 {
-        self.accepted.load(Ordering::SeqCst)
+        self.accepted.load_seq_cst()
     }
 }
 
 impl Drop for SentinelConnectionCounter {
     fn drop(&mut self) {
-        self.stop.store(true, Ordering::SeqCst);
+        self.stop.store_seq_cst(true);
         let _ = TcpStream::connect(self.address);
         if let Some(worker) = self.worker.take() {
             let _ = worker.join();

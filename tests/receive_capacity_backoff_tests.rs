@@ -14,8 +14,7 @@ mod support;
 use std::any::TypeId;
 use std::error::Error;
 use std::sync::Arc;
-use std::sync::atomic::AtomicU64;
-use std::sync::atomic::Ordering;
+use qubit_atomic::atomic::primitive::AtomicU64;
 use std::time::Duration;
 use std::time::SystemTime;
 
@@ -52,7 +51,7 @@ use redis::Client;
 use redis::cmd;
 use support::redis_server::RedisServer;
 
-static SUBSCRIPTION_IDS: AtomicU64 = AtomicU64::new(1);
+static SUBSCRIPTION_IDS: AtomicU64 = AtomicU64::const_new(1);
 
 #[cfg(feature = "sync")]
 #[test]
@@ -189,7 +188,7 @@ fn test_async_full_capacity_receive_is_pending_before_short_timeout() -> Result<
         }
         let mut receiver = bus
             .subscribe(SpiSubscriptionRequest::new(
-                Id::new(SUBSCRIPTION_IDS.fetch_add(1, Ordering::Relaxed)),
+                Id::new(SUBSCRIPTION_IDS.relaxed().fetch_inc()),
                 topic,
                 SubscriberId::new("async-worker")?,
                 Some(ConsumerGroup::new("async-full-capacity")?),
@@ -353,7 +352,7 @@ fn publish_two(bus: &dyn EventBusSpi, topic: &str) -> Result<(), Box<dyn Error>>
 #[cfg(feature = "sync")]
 fn request(topic: &str, subscriber: &str) -> Result<SpiSubscriptionRequest, Box<dyn Error>> {
     Ok(SpiSubscriptionRequest::new(
-        Id::new(SUBSCRIPTION_IDS.fetch_add(1, Ordering::Relaxed)),
+        Id::new(SUBSCRIPTION_IDS.relaxed().fetch_inc()),
         TopicAddress::new(topic)?,
         SubscriberId::new(subscriber)?,
         Some(ConsumerGroup::new(subscriber)?),

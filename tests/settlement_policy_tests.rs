@@ -14,9 +14,8 @@ use std::any::TypeId;
 use std::error::Error;
 use std::process::id as process_id;
 use std::sync::Arc;
-use std::sync::atomic::AtomicU64;
-use std::sync::atomic::AtomicUsize;
-use std::sync::atomic::Ordering;
+use qubit_atomic::atomic::primitive::AtomicU64;
+use qubit_atomic::atomic::primitive::AtomicUsize;
 #[cfg(feature = "sync")]
 use std::thread::sleep;
 use std::time::Duration;
@@ -85,7 +84,7 @@ use self::support::settlement_fault::Observation;
 #[cfg(feature = "sync")]
 use self::support::settlement_fault::SyncObservedBus;
 
-static IDS: AtomicU64 = AtomicU64::new(10_000);
+static IDS: AtomicU64 = AtomicU64::const_new(10_000);
 
 const TOPIC: &str = "settlement.events";
 const WATCHDOG: Duration = Duration::from_secs(10);
@@ -130,7 +129,7 @@ impl Fixture {
     fn start() -> Result<Self, Box<dyn Error>> {
         // Never fall back to a developer Redis or silently skip unavailable Docker.
         let server = RedisServer::start()?;
-        let unique = format!("{}-{}", process_id(), IDS.fetch_add(1, Ordering::Relaxed));
+        let unique = format!("{}-{}", process_id(), IDS.relaxed().fetch_inc());
         Ok(Self {
             server,
             namespace: format!("settlement-{unique}"),
@@ -165,7 +164,7 @@ impl Fixture {
         options: ProviderOptions,
     ) -> Result<SpiSubscriptionRequest, Box<dyn Error>> {
         Ok(SpiSubscriptionRequest::new(
-            Id::new(IDS.fetch_add(1, Ordering::Relaxed)),
+            Id::new(IDS.relaxed().fetch_inc()),
             TopicAddress::new(TOPIC)?,
             SubscriberId::new(consumer)?,
             Some(ConsumerGroup::new(&self.group)?),
@@ -215,9 +214,9 @@ fn assert_terminal(reason: &SubscriptionStopReason, event_id: &EventId, observat
     assert_eq!(*attempts, 1);
     assert_eq!(*termination, SettlementTermination::PermanentError);
     assert_eq!(error.retryable(), Some(false));
-    assert_eq!(observation.underlying_settles.load(Ordering::SeqCst), 0);
+    assert_eq!(observation.underlying_settles.load_seq_cst(), 0);
     assert_eq!(
-        observation.closes.load(Ordering::SeqCst),
+        observation.closes.load_seq_cst(),
         1,
         "natural terminal stop closed the real receiver"
     );
@@ -241,7 +240,7 @@ fn assert_retry(observation: &Observation) {
     );
     assert!(!attempts[0].succeeded);
     assert!(attempts[1].succeeded);
-    assert_eq!(observation.underlying_settles.load(Ordering::SeqCst), 2);
+    assert_eq!(observation.underlying_settles.load_seq_cst(), 2);
 }
 
 #[cfg(feature = "sync")]
@@ -279,14 +278,14 @@ fn test_sync_terminal_settlement_retains_unacked_redis_entry() -> Result<(), Box
     let calls = Arc::new(AtomicUsize::new(0));
     let counter = calls.clone();
     let subscription = bus.subscribe(fixture.request()?, move |_| {
-        counter.fetch_add(1, Ordering::SeqCst);
+        counter.seq_cst().fetch_inc();
     })?;
     let _cancel = CancelOnDrop(&subscription);
     let receipt = bus.publish(PublishRequest::new(Topic::new(TOPIC)?, "durable".to_owned())?)?;
-    wait_until(|| subscription.terminal_failure().is_some() && observation.closes.load(Ordering::SeqCst) == 1);
+    wait_until(|| subscription.terminal_failure().is_some() && observation.closes.load_seq_cst() == 1);
     let reason = subscription.terminal_failure().expect("terminal cause retained");
     assert_terminal(&reason, receipt.input_event_id(), &observation);
-    assert_eq!(calls.load(Ordering::SeqCst), 1);
+    assert_eq!(calls.load_seq_cst(), 1);
     assert_eq!(fixture.pending()?, 1, "close must not implicitly XACK durable delivery");
 
     let mut recovered = inner.subscribe(fixture.recovery_request()?)?;
@@ -401,7 +400,7 @@ fn test_sync_facade_stops_when_settlement_owner_changes() -> Result<(), Box<dyn 
         .pending_owner(message_b.id().as_str())?
         .expect("B owns PEL entry");
     release_tx.send(())?;
-    wait_until(|| subscription.terminal_failure().is_some() && observation.closes.load(Ordering::SeqCst) == 1);
+    wait_until(|| subscription.terminal_failure().is_some() && observation.closes.load_seq_cst() == 1);
     let reason = subscription
         .terminal_failure()
         .expect("facade retains terminal settlement error");
@@ -409,7 +408,7 @@ fn test_sync_facade_stops_when_settlement_owner_changes() -> Result<(), Box<dyn 
         panic!("expected terminal settlement failure, got {reason:?}");
     };
     assert_eq!(error.kind(), "settlement_ownership_changed");
-    assert_eq!(observation.underlying_settles.load(Ordering::SeqCst), 1);
+    assert_eq!(observation.underlying_settles.load_seq_cst(), 1);
     assert_eq!(
         fixture.pending_owner(message_b.id().as_str())?.as_deref(),
         Some(owner_b.as_str())
@@ -652,8 +651,8 @@ fn test_async_facade_stops_when_settlement_owner_changes() -> Result<(), Box<dyn
             panic!("expected settlement stop reason, got {reason:?}");
         };
         assert_eq!(error.kind(), "settlement_ownership_changed");
-        assert_eq!(observation.closes.load(Ordering::SeqCst), 1);
-        assert_eq!(observation.underlying_settles.load(Ordering::SeqCst), 1);
+        assert_eq!(observation.closes.load_seq_cst(), 1);
+        assert_eq!(observation.underlying_settles.load_seq_cst(), 1);
         assert_eq!(
             fixture.pending_owner(receipt.input_event_id().as_str())?.as_deref(),
             Some(owner_b.as_str())
@@ -798,7 +797,7 @@ fn test_sync_retry_after_applied_xack_lost_reply() -> Result<(), Box<dyn Error>>
     let calls = Arc::new(AtomicUsize::new(0));
     let counter = calls.clone();
     let subscription = bus.subscribe(fixture.request()?, move |_| {
-        counter.fetch_add(1, Ordering::SeqCst);
+        counter.seq_cst().fetch_inc();
     })?;
     let _cancel = CancelOnDrop(&subscription);
     // Release the gate before cancellation even if an assertion unwinds.
@@ -820,7 +819,7 @@ fn test_sync_retry_after_applied_xack_lost_reply() -> Result<(), Box<dyn Error>>
     wait_until(|| observation.settled());
     subscription.cancel()?;
     assert_retry(&observation);
-    assert_eq!(calls.load(Ordering::SeqCst), 1);
+    assert_eq!(calls.load_seq_cst(), 1);
     assert!(subscription.terminal_failure().is_none());
     assert_eq!(fixture.pending()?, 0);
     Ok(())
@@ -859,7 +858,7 @@ fn test_async_terminal_settlement_retains_unacked_redis_entry() -> Result<(), Bo
             .await?;
         let result = race(
             subscription.run(move |_| {
-                counter.fetch_add(1, Ordering::SeqCst);
+                counter.seq_cst().fetch_inc();
                 async { Ok(()) }
             }),
             async {
@@ -873,7 +872,7 @@ fn test_async_terminal_settlement_retains_unacked_redis_entry() -> Result<(), Bo
             .terminal_failure()
             .expect("natural stop retains terminal reason");
         assert_terminal(&reason, receipt.input_event_id(), &observation);
-        assert_eq!(calls.load(Ordering::SeqCst), 1);
+        assert_eq!(calls.load_seq_cst(), 1);
         assert_eq!(fixture.pending()?, 1);
         let mut recovered = inner.subscribe(fixture.recovery_request()?).await?;
         let ReceiveOutcome::Message(message) = recovered.receive(Duration::from_secs(2)).await? else {
@@ -937,7 +936,7 @@ fn test_async_retry_after_applied_xack_lost_reply() -> Result<(), Box<dyn Error>
         let run = async {
             subscription
                 .run(move |_| {
-                    counter.fetch_add(1, Ordering::SeqCst);
+                    counter.seq_cst().fetch_inc();
                     async { Ok(()) }
                 })
                 .await?;
@@ -950,7 +949,7 @@ fn test_async_retry_after_applied_xack_lost_reply() -> Result<(), Box<dyn Error>
         .await?;
         subscription.close().await?;
         assert_retry(&observation);
-        assert_eq!(calls.load(Ordering::SeqCst), 1);
+        assert_eq!(calls.load_seq_cst(), 1);
         assert!(subscription.terminal_failure().is_none());
         assert_eq!(fixture.pending()?, 0);
         Ok(())

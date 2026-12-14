@@ -9,9 +9,8 @@
 
 use std::error::Error;
 use std::sync::Arc;
-use std::sync::atomic::AtomicBool;
-use std::sync::atomic::AtomicU64;
-use std::sync::atomic::Ordering;
+use qubit_atomic::atomic::primitive::AtomicBool;
+use qubit_atomic::atomic::primitive::AtomicU64;
 use std::thread;
 use std::thread::JoinHandle;
 use std::time::Duration;
@@ -36,9 +35,9 @@ impl ActiveMonitor {
         let worker_stop = Arc::clone(&stop);
         let worker_peak = Arc::clone(&peak);
         let worker = thread::spawn(move || {
-            while !worker_stop.load(Ordering::Relaxed) {
+            while !worker_stop.load_relaxed() {
                 if let Ok(snapshot) = Snapshot::read(&mut connection) {
-                    worker_peak.fetch_max(snapshot.active, Ordering::Relaxed);
+                    worker_peak.relaxed().fetch_max(snapshot.active);
                 }
                 thread::sleep(Duration::from_millis(5));
             }
@@ -52,10 +51,10 @@ impl ActiveMonitor {
 
     /// Joins the observer and returns the sampled active-client maximum.
     pub fn finish(mut self) -> u64 {
-        self.stop.store(true, Ordering::Relaxed);
+        self.stop.store_relaxed(true);
         if let Some(worker) = self.worker.take() {
             let _ = worker.join();
         }
-        self.peak.load(Ordering::Relaxed)
+        self.peak.load_relaxed()
     }
 }

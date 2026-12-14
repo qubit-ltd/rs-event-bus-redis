@@ -20,8 +20,7 @@ use std::net::TcpListener;
 use std::net::TcpStream;
 use std::sync::Arc;
 use std::sync::Mutex;
-use std::sync::atomic::AtomicBool;
-use std::sync::atomic::Ordering;
+use qubit_atomic::atomic::primitive::AtomicBool;
 use std::thread::JoinHandle;
 use std::thread::sleep;
 use std::thread::spawn;
@@ -159,10 +158,10 @@ impl ScriptedRedis {
         let shared = Arc::clone(&state);
         let worker = spawn(move || {
             let mut workers = Vec::new();
-            while !shared.stopping.load(Ordering::SeqCst) {
+            while !shared.stopping.load_seq_cst() {
                 match listener.accept() {
                     Ok((stream, _)) => {
-                        if shared.refusing.load(Ordering::SeqCst) || shared.stopping.load(Ordering::SeqCst) {
+                        if shared.refusing.load_seq_cst() || shared.stopping.load_seq_cst() {
                             let _ = stream.shutdown(Shutdown::Both);
                             continue;
                         }
@@ -245,7 +244,7 @@ impl Drop for ScriptedRedis {
     /// Performs blocking socket/thread IO; panics for poisoned state or worker
     /// failure.
     fn drop(&mut self) {
-        self.state.stopping.store(true, Ordering::SeqCst);
+        self.state.stopping.store_seq_cst(true);
         for stream in self.state.connections.lock().expect("connections lock").iter() {
             let _ = stream.shutdown(Shutdown::Both);
         }
@@ -262,12 +261,12 @@ impl Drop for ScriptedRedis {
 /// writes.
 fn serve_connection(stream: TcpStream, state: &State) {
     let mut reader = BufReader::new(stream);
-    while !state.stopping.load(Ordering::SeqCst) {
+    while !state.stopping.load_seq_cst() {
         let command = match read_command(&mut reader) {
             Ok(Some(command)) => command,
             Ok(None) => return,
             Err(error) => {
-                if !state.stopping.load(Ordering::SeqCst)
+                if !state.stopping.load_seq_cst()
                     && !matches!(error.kind(), ErrorKind::TimedOut | ErrorKind::WouldBlock)
                 {
                     state.errors.lock().expect("errors lock").push(error.to_string());
@@ -327,7 +326,7 @@ fn serve_connection(stream: TcpStream, state: &State) {
                 return;
             }
             Reply::DisconnectAndRefuseConnections => {
-                state.refusing.store(true, Ordering::SeqCst);
+                state.refusing.store_seq_cst(true);
                 let _ = reader.get_mut().shutdown(Shutdown::Both);
                 return;
             }

@@ -18,9 +18,8 @@ use std::net::TcpStream;
 use std::sync::Arc;
 use std::sync::Condvar;
 use std::sync::Mutex;
-use std::sync::atomic::AtomicBool;
-use std::sync::atomic::AtomicUsize;
-use std::sync::atomic::Ordering;
+use qubit_atomic::atomic::primitive::AtomicBool;
+use qubit_atomic::atomic::primitive::AtomicUsize;
 use std::thread::JoinHandle;
 use std::thread::sleep;
 use std::thread::spawn;
@@ -103,10 +102,10 @@ impl ControlledRedis {
         let listener_requests = Arc::clone(&requests);
         let listener_next_connection_id = Arc::clone(&next_connection_id);
         let listener_thread = spawn(move || {
-            while !thread_stop.load(Ordering::Relaxed) {
+            while !thread_stop.load_relaxed() {
                 match listener.accept() {
                     Ok((client, _)) => {
-                        let connection_id = listener_next_connection_id.fetch_add(1, Ordering::SeqCst) + 1;
+                        let connection_id = listener_next_connection_id.seq_cst().fetch_inc() + 1;
                         let upstream = upstream.clone();
                         let gate = Arc::clone(&thread_gate);
                         let replacement = Arc::clone(&thread_replacement);
@@ -175,7 +174,7 @@ impl ControlledRedis {
 
     /// Drops the next settlement EVAL connection before forwarding it to Redis.
     pub fn drop_next_settlement_before_forward(&self) {
-        self.drop_before_settlement.store(true, Ordering::SeqCst);
+        self.drop_before_settlement.store_seq_cst(true);
     }
 
     /// Arms the next applied reply for `command` and returns a shared gate
@@ -236,7 +235,7 @@ impl ControlledRedis {
 
     /// Returns the number of downstream client connections accepted so far.
     pub fn connection_count(&self) -> usize {
-        self.next_connection_id.load(Ordering::SeqCst)
+        self.next_connection_id.load_seq_cst()
     }
 }
 
@@ -248,7 +247,7 @@ impl Drop for ControlledRedis {
     /// mutex may panic while releasing the gate. Join errors are
     /// deliberately ignored.
     fn drop(&mut self) {
-        self.stop.store(true, Ordering::Relaxed);
+        self.stop.store_relaxed(true);
         self.gate.release();
         let _ = TcpStream::connect(&self.address);
         if let Some(listener_thread) = self.listener_thread.take() {
@@ -302,7 +301,7 @@ fn forward(
         while let Ok(Some((command, request))) = internal::read_request(&mut client_reader) {
             if command.eq_ignore_ascii_case(b"EVAL")
                 && super::gate::is_settlement_eval(&request)
-                && drop_before_settlement.swap(false, Ordering::SeqCst)
+                && drop_before_settlement.seq_cst().swap(false)
             {
                 break;
             }
