@@ -176,14 +176,14 @@ mod tests {
         let legacy_counter = std::sync::atomic::AtomicUsize::new(usize::MAX - 1);
         assert!(
             legacy_counter
-                .fetch_update(Ordering::AcqRel, Ordering::Acquire, |current| {
+                .try_update(Ordering::AcqRel, Ordering::Acquire, |current| {
                     (current < usize::MAX).then_some(current + 1)
                 })
                 .is_ok()
         );
         assert!(
             catch_unwind(|| {
-                let _ = legacy_counter.fetch_update(Ordering::AcqRel, Ordering::Acquire, |current| {
+                let _ = legacy_counter.try_update(Ordering::AcqRel, Ordering::Acquire, |current| {
                     (current < usize::MAX).then_some(current + 1)
                 });
             })
