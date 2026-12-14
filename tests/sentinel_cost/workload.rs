@@ -15,8 +15,7 @@ use std::io::Write;
 use std::path::Path;
 use std::process::Command;
 use std::process::Stdio;
-use std::sync::atomic::AtomicU64;
-use std::sync::atomic::Ordering;
+use qubit_atomic::atomic::primitive::AtomicU64;
 
 use qubit_event_bus::model::ProviderOptions;
 use qubit_event_bus_redis::diagnostics::RedisProviderDiagnostics;
@@ -30,7 +29,7 @@ use super::measurement::persist_and_validate_warmup;
 use super::measurement::summarize;
 use super::validation::validate_rows;
 
-static IDS: AtomicU64 = AtomicU64::new(1);
+static IDS: AtomicU64 = AtomicU64::const_new(1);
 
 pub fn run_matrix() -> Result<(), Box<dyn Error>> {
     let config = Config::from_env()?;
@@ -355,7 +354,7 @@ fn run_round(
         transport,
         concurrency,
         round,
-        IDS.fetch_add(1, Ordering::Relaxed)
+        IDS.relaxed().fetch_inc()
     );
     let mut tls_fixture = None;
     let mut plain_fixture = None;

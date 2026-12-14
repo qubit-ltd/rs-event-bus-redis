@@ -10,8 +10,7 @@
 use std::io::Error as IoError;
 use std::sync::Arc;
 use std::sync::Mutex;
-use std::sync::atomic::AtomicUsize;
-use std::sync::atomic::Ordering;
+use qubit_atomic::atomic::primitive::AtomicUsize;
 use std::time::Duration;
 
 use qubit_event_bus::error::SpiError;
@@ -134,7 +133,7 @@ impl EventSubscriptionSpi for SyncObservedReceiver {
         let result = if self.fail_before_settle {
             Err(permanent_failure())
         } else {
-            self.observation.underlying_settles.fetch_add(1, Ordering::SeqCst);
+            self.observation.underlying_settles.seq_cst().fetch_inc();
             self.inner.settle(token, disposition)
         };
         self.observation
@@ -143,7 +142,7 @@ impl EventSubscriptionSpi for SyncObservedReceiver {
     }
     fn close(&mut self) -> Result<(), SpiError> {
         self.inner.close()?;
-        self.observation.closes.fetch_add(1, Ordering::SeqCst);
+        self.observation.closes.seq_cst().fetch_inc();
         Ok(())
     }
 }
@@ -211,7 +210,7 @@ impl AsyncEventSubscriptionSpi for AsyncObservedReceiver {
         let future = if self.fail_before_settle {
             Box::pin(async { Err(permanent_failure()) }) as SpiFuture<'a, Result<(), SpiError>>
         } else {
-            self.observation.underlying_settles.fetch_add(1, Ordering::SeqCst);
+            self.observation.underlying_settles.seq_cst().fetch_inc();
             self.inner.settle(token, disposition)
         };
         let observation = self.observation.clone();
@@ -224,7 +223,7 @@ impl AsyncEventSubscriptionSpi for AsyncObservedReceiver {
     fn close<'a>(&'a mut self) -> SpiFuture<'a, Result<(), SpiError>> {
         Box::pin(async move {
             self.inner.close().await?;
-            self.observation.closes.fetch_add(1, Ordering::SeqCst);
+            self.observation.closes.seq_cst().fetch_inc();
             Ok(())
         })
     }

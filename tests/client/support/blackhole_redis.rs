@@ -19,9 +19,8 @@ use std::net::TcpListener;
 use std::net::TcpStream;
 use std::sync::Arc;
 use std::sync::Mutex;
-use std::sync::atomic::AtomicBool;
-use std::sync::atomic::AtomicUsize;
-use std::sync::atomic::Ordering;
+use qubit_atomic::atomic::primitive::AtomicBool;
+use qubit_atomic::atomic::primitive::AtomicUsize;
 use std::thread::JoinHandle;
 use std::thread::sleep;
 use std::thread::spawn;
@@ -68,18 +67,18 @@ impl BlackholeRedis {
         let thread_commands = Arc::clone(&commands);
         let worker = spawn(move || {
             let mut workers = Vec::new();
-            while !thread_stop.load(Ordering::SeqCst) {
+            while !thread_stop.load_seq_cst() {
                 match listener.accept() {
                     Ok((stream, _)) => {
                         stream
                             .set_read_timeout(Some(Duration::from_secs(3)))
                             .expect("fixture read timeout");
-                        let socket_id = thread_accepted.fetch_add(1, Ordering::SeqCst);
+                        let socket_id = thread_accepted.seq_cst().fetch_inc();
                         thread_sockets
                             .lock()
                             .expect("socket registry")
                             .push((socket_id, stream.try_clone().expect("clone socket")));
-                        thread_active.fetch_add(1, Ordering::SeqCst);
+                        thread_active.seq_cst().fetch_inc();
                         let commands = Arc::clone(&thread_commands);
                         let sockets = Arc::clone(&thread_sockets);
                         let setup_commands = Arc::clone(&thread_setup_commands);
@@ -90,16 +89,16 @@ impl BlackholeRedis {
                             let mut reader = BufReader::new(stream);
                             while let Ok(Some(command)) = read_command(&mut reader) {
                                 if command == "CLIENT" || command == "AUTH" || command == "SELECT" {
-                                    setup_commands.fetch_add(1, Ordering::SeqCst);
-                                    while !setup_reply.load(Ordering::SeqCst) && !stop.load(Ordering::SeqCst) {
+                                    setup_commands.seq_cst().fetch_inc();
+                                    while !setup_reply.load_seq_cst() && !stop.load_seq_cst() {
                                         sleep(Duration::from_millis(1));
                                     }
-                                    if stop.load(Ordering::SeqCst) {
+                                    if stop.load_seq_cst() {
                                         break;
                                     }
                                     let _ = reader.get_mut().write_all(b"+OK\r\n");
                                 } else {
-                                    commands.fetch_add(1, Ordering::SeqCst);
+                                    commands.seq_cst().fetch_inc();
                                     if let Some(reply) = reply {
                                         let _ = reader.get_mut().write_all(reply);
                                     }
@@ -109,7 +108,7 @@ impl BlackholeRedis {
                                 .lock()
                                 .expect("socket registry")
                                 .retain(|(id, _)| *id != socket_id);
-                            active.fetch_sub(1, Ordering::SeqCst);
+                            active.seq_cst().fetch_dec();
                         }));
                     }
                     Err(error) if error.kind() == ErrorKind::WouldBlock => sleep(Duration::from_millis(1)),
@@ -139,7 +138,7 @@ impl BlackholeRedis {
     /// Enables setup replies for later requests and subsequent connections.
     #[cfg(feature = "async")]
     pub fn enable_setup_replies(&self) {
-        self.setup_reply.store(true, Ordering::SeqCst);
+        self.setup_reply.store_seq_cst(true);
     }
     /// Returns the local endpoint URL.
     pub fn url(&self) -> &str {
@@ -148,27 +147,27 @@ impl BlackholeRedis {
     /// Returns accepted socket count, excluding no observer connections.
     #[cfg(feature = "async")]
     pub fn connections(&self) -> usize {
-        self.accepted.load(Ordering::SeqCst)
+        self.accepted.load_seq_cst()
     }
     /// Returns the number of accepted sockets whose read workers remain live.
     #[cfg(feature = "async")]
     pub fn active_connections(&self) -> usize {
-        self.active.load(Ordering::SeqCst)
+        self.active.load_seq_cst()
     }
     /// Returns the number of Redis setup commands received by socket workers.
     #[cfg(feature = "async")]
     pub fn setup_commands(&self) -> usize {
-        self.setup_commands.load(Ordering::SeqCst)
+        self.setup_commands.load_seq_cst()
     }
     /// Returns application command count.
     pub fn commands(&self) -> usize {
-        self.commands.load(Ordering::SeqCst)
+        self.commands.load_seq_cst()
     }
 }
 impl Drop for BlackholeRedis {
     /// Unblocks fixture workers before joining the listener thread.
     fn drop(&mut self) {
-        self.stop.store(true, Ordering::SeqCst);
+        self.stop.store_seq_cst(true);
         for (_, stream) in self.sockets.lock().expect("socket registry").iter() {
             let _ = stream.shutdown(Shutdown::Both);
         }

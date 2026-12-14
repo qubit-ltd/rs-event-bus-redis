@@ -13,8 +13,7 @@ mod support;
 
 use std::any::TypeId;
 use std::error::Error;
-use std::sync::atomic::AtomicU64;
-use std::sync::atomic::Ordering;
+use qubit_atomic::atomic::primitive::AtomicU64;
 use std::time::Duration;
 use std::time::SystemTime;
 
@@ -39,7 +38,7 @@ use qubit_event_bus_redis::naming::stream_key;
 use qubit_id::Id;
 use support::tls_sentinel::TlsSentinel;
 
-static IDS: AtomicU64 = AtomicU64::new(1);
+static IDS: AtomicU64 = AtomicU64::const_new(1);
 
 #[test]
 fn test_concurrent_tls_sentinel_fixture_starts_use_distinct_ports() {
@@ -338,7 +337,7 @@ fn config(sentinel: &TlsSentinel, sentinel_tls: bool, namespace: &str) -> EventB
 }
 
 fn namespace() -> String {
-    format!("tls-sentinel-{}", IDS.fetch_add(1, Ordering::Relaxed))
+    format!("tls-sentinel-{}", IDS.relaxed().fetch_inc())
 }
 
 fn stage<T, E: std::fmt::Display>(result: Result<T, E>, label: &str) -> Result<T, Box<dyn Error>> {
@@ -361,7 +360,7 @@ fn subscription_request(id: u64, subscriber: &str) -> Result<SpiSubscriptionRequ
 fn message(id: &str) -> Result<OutboundMessage, Box<dyn Error>> {
     Ok(OutboundMessage::new(
         TopicAddress::new("tls-sentinel-events")?,
-        EventId::new(format!("{id}-{}", IDS.fetch_add(1, Ordering::Relaxed)))?,
+        EventId::new(format!("{id}-{}", IDS.relaxed().fetch_inc()))?,
         SystemTime::now(),
         Headers::new(),
         None,

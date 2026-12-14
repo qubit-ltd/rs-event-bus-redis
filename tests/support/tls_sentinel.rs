@@ -20,9 +20,8 @@ use std::process::Command;
 use std::process::Stdio;
 use std::sync::Arc;
 use std::sync::MutexGuard;
-use std::sync::atomic::AtomicBool;
-use std::sync::atomic::AtomicU64;
-use std::sync::atomic::Ordering;
+use qubit_atomic::atomic::primitive::AtomicBool;
+use qubit_atomic::atomic::primitive::AtomicU64;
 use std::thread;
 use std::thread::JoinHandle;
 use std::thread::sleep;
@@ -624,10 +623,10 @@ impl TlsSentinelConnectionCounter {
         let (count, stopping) = (Arc::clone(&accepted), Arc::clone(&stop));
         let worker = thread::spawn(move || {
             let mut relays = Vec::new();
-            while !stopping.load(Ordering::SeqCst) {
+            while !stopping.load_seq_cst() {
                 match listener.accept() {
                     Ok((client, _)) => {
-                        count.fetch_add(1, Ordering::SeqCst);
+                        count.seq_cst().fetch_inc();
                         relays.push(thread::spawn(move || {
                             if let Ok(server) = TcpStream::connect(("127.0.0.1", target_port)) {
                                 relay_tls(client, server);
@@ -656,13 +655,13 @@ impl TlsSentinelConnectionCounter {
         format!("localhost:{}", self.address.port())
     }
     fn accepted(&self) -> u64 {
-        self.accepted.load(Ordering::SeqCst)
+        self.accepted.load_seq_cst()
     }
 }
 
 impl Drop for TlsSentinelConnectionCounter {
     fn drop(&mut self) {
-        self.stop.store(true, Ordering::SeqCst);
+        self.stop.store_seq_cst(true);
         let _ = TcpStream::connect(self.address);
         if let Some(worker) = self.worker.take() {
             let _ = worker.join();

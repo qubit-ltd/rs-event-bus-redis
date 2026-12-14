@@ -95,6 +95,7 @@ mod durable {
     use std::any::TypeId;
     use std::time::Duration;
 
+    use qubit_atomic::atomic::primitive::AtomicUsize;
     use qubit_event_bus::CodecError;
     use qubit_event_bus::EventBusConfig;
     use qubit_event_bus::codec::EventCodec;
@@ -531,7 +532,7 @@ mod durable {
     /// Fails permanently at the real core codec boundary after Redis delivery.
     struct FailingCodec {
         content: ContentType,
-        calls: Arc<std::sync::atomic::AtomicUsize>,
+        calls: Arc<AtomicUsize>,
         panic: bool,
     }
     impl EventCodec<Vec<u8>> for FailingCodec {
@@ -549,7 +550,7 @@ mod durable {
         }
         /// Records calls and creates the selected permanent codec failure.
         fn decode(&self, _: &EncodedPayload) -> Result<Vec<u8>, CodecError> {
-            self.calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            self.calls.seq_cst().fetch_inc();
             assert!(!self.panic, "controlled permanent codec panic");
             Err(CodecError::Decode {
                 source: Box::new(std::io::Error::other("controlled permanent decode failure")),
@@ -573,8 +574,8 @@ mod durable {
             let namespace = format!("core-codec-recovery-{index}");
             let spi = bus(server.url(), &namespace, "redis.max_payload_bytes", 5);
             let _ = spi.publish(message(5))?;
-            let calls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
-            let handlers = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+            let calls = Arc::new(AtomicUsize::new(0));
+            let handlers = Arc::new(AtomicUsize::new(0));
             let mut codecs = CodecRegistry::new();
             codecs.register::<Vec<u8>>(Arc::new(FailingCodec {
                 content: ContentType::new(if panic {
@@ -601,7 +602,7 @@ mod durable {
                     .retry_policy(RetryPolicy::builder().max_attempts(3).build()?)
                     .build()?,
                 move |_| {
-                    handler_calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                    handler_calls.seq_cst().fetch_inc();
                 },
             )?;
             let deadline = std::time::Instant::now() + Duration::from_secs(3);
@@ -613,11 +614,11 @@ mod durable {
                 .expect("real Redis delivery stops after codec failure");
             assert!(matches!(&*reason, SubscriptionStopReason::Codec { .. }));
             assert_eq!(
-                calls.load(std::sync::atomic::Ordering::SeqCst),
+                calls.load_seq_cst(),
                 usize::from(panic),
                 "metadata is validated before decode; panic is never retried"
             );
-            assert_eq!(handlers.load(std::sync::atomic::Ordering::SeqCst), 0);
+            assert_eq!(handlers.load_seq_cst(), 0);
             subscription.cancel()?;
             let _ = facade.shutdown(ShutdownMode::Graceful {
                 timeout: Duration::from_secs(3),

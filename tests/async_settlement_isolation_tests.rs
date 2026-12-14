@@ -21,8 +21,7 @@ use std::net::TcpStream;
 use std::sync::Arc;
 use std::sync::Condvar;
 use std::sync::Mutex;
-use std::sync::atomic::AtomicBool;
-use std::sync::atomic::Ordering;
+use qubit_atomic::atomic::primitive::AtomicBool;
 use std::sync::mpsc;
 use std::thread;
 use std::thread::JoinHandle;
@@ -427,7 +426,7 @@ impl IndependentGateProxy {
             upstream_addr.clone(),
         );
         let accept = thread::spawn(move || {
-            while !stop.load(Ordering::SeqCst) {
+            while !stop.load_seq_cst() {
                 match listener.accept() {
                     Ok((client, _)) => {
                         if let Ok(clone) = client.try_clone()
@@ -551,7 +550,7 @@ fn wait_gate(
 impl Drop for IndependentGateProxy {
     fn drop(&mut self) {
         self.release_gate();
-        self.stopping.store(true, Ordering::SeqCst);
+        self.stopping.store_seq_cst(true);
         let _ = TcpStream::connect(&self.address);
         if let Some(handle) = self.accept.take() {
             let _ = handle.join();

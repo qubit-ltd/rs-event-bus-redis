@@ -12,8 +12,7 @@
 mod support;
 
 use std::error::Error;
-use std::sync::atomic::AtomicU64;
-use std::sync::atomic::Ordering;
+use qubit_atomic::atomic::primitive::AtomicU64;
 use std::time::SystemTime;
 
 use qubit_event_bus::model::ContentType;
@@ -31,7 +30,7 @@ use qubit_event_bus::spi::TransportPayload;
 use qubit_id::Id;
 use support::tls_redis_server::TlsRedisServer;
 
-static IDS: AtomicU64 = AtomicU64::new(1);
+static IDS: AtomicU64 = AtomicU64::const_new(1);
 
 #[cfg(feature = "sync")]
 mod synchronous {
@@ -219,7 +218,7 @@ mod asynchronous {
 fn message(topic: &str, id: &str, payload: &[u8]) -> Result<OutboundMessage, Box<dyn Error>> {
     Ok(OutboundMessage::new(
         TopicAddress::new(topic)?,
-        EventId::new(format!("{id}-{}", IDS.fetch_add(1, Ordering::Relaxed)))?,
+        EventId::new(format!("{id}-{}", IDS.relaxed().fetch_inc()))?,
         SystemTime::now(),
         Headers::new(),
         None,
@@ -236,7 +235,7 @@ fn message(topic: &str, id: &str, payload: &[u8]) -> Result<OutboundMessage, Box
 /// errors without network IO.
 fn request(topic: &str, subscriber: &str) -> Result<SpiSubscriptionRequest, Box<dyn Error>> {
     Ok(SpiSubscriptionRequest::new(
-        Id::new(IDS.fetch_add(1, Ordering::Relaxed)),
+        Id::new(IDS.relaxed().fetch_inc()),
         TopicAddress::new(topic)?,
         SubscriberId::new(subscriber)?,
         None,
