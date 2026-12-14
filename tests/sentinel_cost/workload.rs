@@ -146,7 +146,9 @@ fn json(value: &str) -> String {
 }
 
 fn dirty_content_hash() -> Result<String, Box<dyn Error>> {
-    let status = Command::new("git").args(["status", "--porcelain"]).output()?;
+    let status = Command::new("git")
+        .args(["status", "--porcelain"])
+        .output()?;
     let mut bytes = Vec::new();
     for line in String::from_utf8_lossy(&status.stdout).lines() {
         let path = line.get(3..).unwrap_or("").trim();
@@ -158,7 +160,10 @@ fn dirty_content_hash() -> Result<String, Box<dyn Error>> {
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .spawn()?;
-    hash.stdin.take().ok_or("sha256sum stdin missing")?.write_all(&bytes)?;
+    hash.stdin
+        .take()
+        .ok_or("sha256sum stdin missing")?
+        .write_all(&bytes)?;
     Ok(String::from_utf8(hash.wait_with_output()?.stdout)?
         .split_whitespace()
         .next()
@@ -217,7 +222,8 @@ fn capture_counts(
             fixture.master.role_probe_calls()?,
         )
     } else {
-        tls.ok_or("missing TLS fixture")?.cost_connection_snapshot()?
+        tls.ok_or("missing TLS fixture")?
+            .cost_connection_snapshot()?
     };
     Ok(CountSnapshot {
         attempts: snapshot.0,
@@ -261,7 +267,11 @@ fn run_settle_workers(
         let mut receiver = bus.subscribe(&topic, worker)?;
         let worker_bus = bus.clone();
         let worker_payload = Arc::clone(&payload);
-        let (prepared, release, finished) = (Arc::clone(&prepared), Arc::clone(&release), Arc::clone(&finished));
+        let (prepared, release, finished) = (
+            Arc::clone(&prepared),
+            Arc::clone(&release),
+            Arc::clone(&finished),
+        );
         workers.push(thread::spawn(move || {
             let mut records = Vec::with_capacity(worker_samples);
             for batch in 0..batch_count {
@@ -270,8 +280,10 @@ fn run_settle_workers(
                 let mut tokens = Vec::with_capacity(end.saturating_sub(begin));
                 for sequence in begin..end {
                     let id = format!("event-{worker}-{sequence}");
-                    let published = worker_bus
-                        .publish(message(&topic, &id, Arc::clone(&worker_payload)).expect("valid preparation message"));
+                    let published = worker_bus.publish(
+                        message(&topic, &id, Arc::clone(&worker_payload))
+                            .expect("valid preparation message"),
+                    );
                     if published != "ok" {
                         records.push(super::super::bench_support::measurement::Sample {
                             nanos: 0,
@@ -281,10 +293,12 @@ fn run_settle_workers(
                     }
                     match receive_token(&mut receiver, &id) {
                         Ok(token) => tokens.push(token),
-                        Err(error) => records.push(super::super::bench_support::measurement::Sample {
-                            nanos: 0,
-                            outcome: format!("prepare:{error}"),
-                        }),
+                        Err(error) => {
+                            records.push(super::super::bench_support::measurement::Sample {
+                                nanos: 0,
+                                outcome: format!("prepare:{error}"),
+                            })
+                        }
                     }
                 }
                 prepared.wait();
@@ -377,7 +391,14 @@ fn run_round(
     }
     let bus = Backend::new(mode, options)?;
     let capture = || capture_counts(&namespace, plain_fixture.as_ref(), tls_fixture.as_ref());
-    let (warm, _) = scenario_run(&bus, &format!("{namespace}-warm"), concurrency, 100, scenario, &capture)?;
+    let (warm, _) = scenario_run(
+        &bus,
+        &format!("{namespace}-warm"),
+        concurrency,
+        100,
+        scenario,
+        &capture,
+    )?;
     let warm_samples: Vec<_> = warm
         .groups
         .iter()
@@ -410,7 +431,10 @@ fn run_round(
             fixture.master.role_probe_calls()?,
         )
     } else {
-        tls_fixture.as_ref().expect("TLS fixture").cost_connection_snapshot()?
+        tls_fixture
+            .as_ref()
+            .expect("TLS fixture")
+            .cost_connection_snapshot()?
     };
     let before = snapshot(&namespace)?;
     let (workload, stage_counts) = scenario_run(
@@ -428,7 +452,10 @@ fn run_round(
             fixture.master.role_probe_calls()?,
         )
     } else {
-        tls_fixture.as_ref().expect("TLS fixture").cost_connection_snapshot()?
+        tls_fixture
+            .as_ref()
+            .expect("TLS fixture")
+            .cost_connection_snapshot()?
     };
     let mut samples = Vec::new();
     for (worker, group) in workload.groups.iter().enumerate() {
@@ -457,10 +484,16 @@ fn run_round(
         |c| c.sentinel,
     );
     let measured_provider = stage_counts.as_ref().map_or(
-        (after.0.saturating_sub(before.0), after.1.saturating_sub(before.1)),
+        (
+            after.0.saturating_sub(before.0),
+            after.1.saturating_sub(before.1),
+        ),
         |c| (c.attempts, c.failures),
     );
-    let throughput = format!("{:.6}", result.successes as f64 / workload.elapsed.as_secs_f64());
+    let throughput = format!(
+        "{:.6}",
+        result.successes as f64 / workload.elapsed.as_secs_f64()
+    );
     let role_delta = stage_counts
         .as_ref()
         .map_or_else(|| role_after.saturating_sub(role_before), |c| c.role);
@@ -498,11 +531,14 @@ fn run_round(
             tls_fixture.as_ref(),
         )
         .map_err(|error| {
-            format!("{mode}/{transport}/c{concurrency}/{scenario}/r{round}: content validation: {error}")
+            format!(
+                "{mode}/{transport}/c{concurrency}/{scenario}/r{round}: content validation: {error}"
+            )
         })?;
     }
-    assert_complete(&result, config.samples)
-        .map_err(|error| format!("{mode}/{transport}/c{concurrency}/{scenario}/r{round}: {error}"))?;
+    assert_complete(&result, config.samples).map_err(|error| {
+        format!("{mode}/{transport}/c{concurrency}/{scenario}/r{round}: {error}")
+    })?;
     assert_measurement_pel_empty(
         &namespace,
         &format!("{namespace}-measure"),
@@ -510,7 +546,9 @@ fn run_round(
         plain_fixture.as_ref(),
         tls_fixture.as_ref(),
     )
-    .map_err(|error| format!("{mode}/{transport}/c{concurrency}/{scenario}/r{round}: PEL validation: {error}"))?;
+    .map_err(|error| {
+        format!("{mode}/{transport}/c{concurrency}/{scenario}/r{round}: PEL validation: {error}")
+    })?;
     for mut receiver in workload.receivers {
         receiver.close()?;
     }
@@ -553,7 +591,9 @@ fn assert_measurement_pel_empty(
                 .arg(10)
                 .query(&mut connection)?;
             if !pending.ids.is_empty() {
-                return Err(format!("worker {worker} left {} pending entries", pending.ids.len()).into());
+                return Err(
+                    format!("worker {worker} left {} pending entries", pending.ids.len()).into(),
+                );
             }
         } else {
             tls.ok_or("missing TLS fixture")?.assert_pending_empty(
@@ -579,7 +619,8 @@ pub fn validate_publish_contents(
     use qubit_event_bus_redis::naming::stream_key;
     for worker in 0..concurrency {
         let topic = format!("{prefix}-worker-{worker}");
-        let expected: HashSet<_> = (0..samples / concurrency + usize::from(worker < samples % concurrency))
+        let expected: HashSet<_> = (0..samples / concurrency
+            + usize::from(worker < samples % concurrency))
             .map(|sequence| format!("event-{worker}-{sequence}"))
             .collect();
         let stream = stream_key(namespace, &topic);
@@ -716,7 +757,9 @@ fn receive_token(
     match receiver {
         Receiver::Sync(subscription) => match subscription.receive(Duration::from_secs(3)) {
             Ok(ReceiveOutcome::Message(mut message)) if message.id().as_str() == expected => {
-                message.take_settlement().ok_or_else(|| "missing_token".into())
+                message
+                    .take_settlement()
+                    .ok_or_else(|| "missing_token".into())
             }
             Ok(ReceiveOutcome::Message(_)) => Err("event_id_mismatch".into()),
             Ok(_) => Err("receive_not_message".into()),
@@ -725,7 +768,9 @@ fn receive_token(
         Receiver::Async(subscription) => futures_lite::future::block_on(async {
             match subscription.receive(Duration::from_secs(3)).await {
                 Ok(ReceiveOutcome::Message(mut message)) if message.id().as_str() == expected => {
-                    message.take_settlement().ok_or_else(|| "missing_token".into())
+                    message
+                        .take_settlement()
+                        .ok_or_else(|| "missing_token".into())
                 }
                 Ok(ReceiveOutcome::Message(_)) => Err("event_id_mismatch".into()),
                 Ok(_) => Err("receive_not_message".into()),
@@ -743,15 +788,18 @@ fn settle_token(
 
     use super::super::bench_support::receiver::Receiver;
     match receiver {
-        Receiver::Sync(subscription) => subscription.settle(&token, DeliveryDisposition::Accept).map_or_else(
-            |error| format!("{}:{}", error.operation(), error.kind()),
-            |_| "ok".into(),
-        ),
-        Receiver::Async(subscription) => {
-            futures_lite::future::block_on(subscription.settle(&token, DeliveryDisposition::Accept)).map_or_else(
+        Receiver::Sync(subscription) => subscription
+            .settle(&token, DeliveryDisposition::Accept)
+            .map_or_else(
                 |error| format!("{}:{}", error.operation(), error.kind()),
                 |_| "ok".into(),
-            )
+            ),
+        Receiver::Async(subscription) => {
+            futures_lite::future::block_on(subscription.settle(&token, DeliveryDisposition::Accept))
+                .map_or_else(
+                    |error| format!("{}:{}", error.operation(), error.kind()),
+                    |_| "ok".into(),
+                )
         }
     }
 }

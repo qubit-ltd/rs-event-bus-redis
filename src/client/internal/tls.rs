@@ -79,7 +79,8 @@ pub(in crate::client) fn load_certificates(
 
     // redis-rs performs PEM and key parsing while constructing the client.
     // Use a harmless TLS endpoint to validate without opening a socket.
-    Client::build_with_tls("rediss://localhost/", certificates.clone()).map_err(|_| tls_configuration_error())?;
+    Client::build_with_tls("rediss://localhost/", certificates.clone())
+        .map_err(|_| tls_configuration_error())?;
 
     Ok(Some(certificates))
 }
@@ -109,9 +110,8 @@ pub(in crate::client) fn build_client(
         let _ = rustls::crypto::ring::default_provider().install_default();
     }
     match certificates {
-        Some(certificates) => {
-            Client::build_with_tls(connection_info, certificates.clone()).map_err(|_| tls_configuration_error())
-        }
+        Some(certificates) => Client::build_with_tls(connection_info, certificates.clone())
+            .map_err(|_| tls_configuration_error()),
         None => Client::open(connection_info),
     }
 }
@@ -194,7 +194,10 @@ fn validate_private_key_pem(pem: &[u8]) -> Result<(), RedisError> {
 ///
 /// An invalid-client-configuration error with fixed public text.
 fn tls_configuration_error() -> RedisError {
-    RedisError::from((ErrorKind::InvalidClientConfig, "invalid Redis TLS configuration"))
+    RedisError::from((
+        ErrorKind::InvalidClientConfig,
+        "invalid Redis TLS configuration",
+    ))
 }
 
 #[cfg(test)]
@@ -237,7 +240,11 @@ mod tests {
             "invalid Redis TLS configuration - InvalidClientConfig"
         );
         assert!(!error.to_string().contains("PRIVATE KEY CONTENT"));
-        assert!(!error.to_string().contains(key_path.to_str().expect("key path")));
+        assert!(
+            !error
+                .to_string()
+                .contains(key_path.to_str().expect("key path"))
+        );
     }
 
     /// Sanitizes redis-rs certificate-construction failures before returning
@@ -275,7 +282,8 @@ mod tests {
         );
 
         fs::write(&path, vec![b'x'; MAX_TLS_FILE_BYTES as usize + 1]).expect("write over limit");
-        let error = read_pem(path.to_str().expect("UTF-8 temporary path")).expect_err("over-limit file is rejected");
+        let error = read_pem(path.to_str().expect("UTF-8 temporary path"))
+            .expect_err("over-limit file is rejected");
         assert!(!error.to_string().contains(path.to_str().expect("path")));
         assert_eq!(
             error.to_string(),
@@ -288,9 +296,17 @@ mod tests {
     fn test_tls_certificate_errors_hide_path_and_pem_details() {
         let directory = tempdir().expect("temporary directory");
         let missing_path = directory.path().join("private-ca.pem");
-        let error = load_certificates(Some(missing_path.to_str().expect("UTF-8 temporary path")), None, None)
-            .expect_err("missing CA is rejected");
-        assert!(!error.to_string().contains(missing_path.to_str().expect("path")));
+        let error = load_certificates(
+            Some(missing_path.to_str().expect("UTF-8 temporary path")),
+            None,
+            None,
+        )
+        .expect_err("missing CA is rejected");
+        assert!(
+            !error
+                .to_string()
+                .contains(missing_path.to_str().expect("path"))
+        );
         assert_eq!(
             error.to_string(),
             "invalid Redis TLS configuration - InvalidClientConfig"
@@ -298,9 +314,17 @@ mod tests {
 
         let invalid_path = directory.path().join("invalid-ca.pem");
         fs::write(&invalid_path, b"PRIVATE PEM CONTENT").expect("write invalid PEM");
-        let error = load_certificates(Some(invalid_path.to_str().expect("UTF-8 temporary path")), None, None)
-            .expect_err("invalid CA PEM is rejected");
-        assert!(!error.to_string().contains(invalid_path.to_str().expect("path")));
+        let error = load_certificates(
+            Some(invalid_path.to_str().expect("UTF-8 temporary path")),
+            None,
+            None,
+        )
+        .expect_err("invalid CA PEM is rejected");
+        assert!(
+            !error
+                .to_string()
+                .contains(invalid_path.to_str().expect("path"))
+        );
         assert!(!error.to_string().contains("PRIVATE PEM CONTENT"));
         assert_eq!(
             error.to_string(),
@@ -319,13 +343,21 @@ mod tests {
             b"-----BEGIN CERTIFICATE-----\n%%%\n-----END CERTIFICATE-----\n",
         )
         .expect("write malformed certificate PEM");
-        let error = load_certificates(Some(malformed_path.to_str().expect("UTF-8 temporary path")), None, None)
-            .expect_err("malformed base64 is rejected");
+        let error = load_certificates(
+            Some(malformed_path.to_str().expect("UTF-8 temporary path")),
+            None,
+            None,
+        )
+        .expect_err("malformed base64 is rejected");
         assert_eq!(
             error.to_string(),
             "invalid Redis TLS configuration - InvalidClientConfig"
         );
-        assert!(!error.to_string().contains(malformed_path.to_str().expect("path")));
+        assert!(
+            !error
+                .to_string()
+                .contains(malformed_path.to_str().expect("path"))
+        );
 
         let error = load_certificates(
             Some(directory.path().to_str().expect("UTF-8 temporary path")),
@@ -337,7 +369,11 @@ mod tests {
             error.to_string(),
             "invalid Redis TLS configuration - InvalidClientConfig"
         );
-        assert!(!error.to_string().contains(directory.path().to_str().expect("path")));
+        assert!(
+            !error
+                .to_string()
+                .contains(directory.path().to_str().expect("path"))
+        );
 
         #[cfg(unix)]
         {
@@ -345,7 +381,8 @@ mod tests {
 
             let unreadable_path = directory.path().join("unreadable.pem");
             fs::write(&unreadable_path, b"certificate data").expect("write unreadable PEM");
-            fs::set_permissions(&unreadable_path, fs::Permissions::from_mode(0o000)).expect("remove read permissions");
+            fs::set_permissions(&unreadable_path, fs::Permissions::from_mode(0o000))
+                .expect("remove read permissions");
             let error = load_certificates(
                 Some(unreadable_path.to_str().expect("UTF-8 temporary path")),
                 None,
@@ -356,15 +393,19 @@ mod tests {
                 error.to_string(),
                 "invalid Redis TLS configuration - InvalidClientConfig"
             );
-            assert!(!error.to_string().contains(unreadable_path.to_str().expect("path")));
+            assert!(
+                !error
+                    .to_string()
+                    .contains(unreadable_path.to_str().expect("path"))
+            );
         }
     }
 
     /// Rejects incomplete client identities before attempting file access.
     #[test]
     fn test_tls_client_identity_requires_certificate_and_key_pair() {
-        let error =
-            load_certificates(None, Some("client-cert.pem"), None).expect_err("certificate without a key is rejected");
+        let error = load_certificates(None, Some("client-cert.pem"), None)
+            .expect_err("certificate without a key is rejected");
         assert_eq!(
             error.to_string(),
             "invalid Redis TLS configuration - InvalidClientConfig"

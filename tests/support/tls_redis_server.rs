@@ -72,10 +72,14 @@ impl TlsRedisServer {
         generate_certificates(directory.path(), false)?;
         make_fixture_files_readable(directory.path())?;
         let wrong_ca_path = directory.path().join("wrong-ca.crt");
-        write_self_signed_ca(&wrong_ca_path, &directory.path().join("wrong-ca.key"), "Wrong-Test-CA")?;
+        write_self_signed_ca(
+            &wrong_ca_path,
+            &directory.path().join("wrong-ca.key"),
+            "Wrong-Test-CA",
+        )?;
 
-        let tls_mount =
-            Mount::bind_mount(directory.path().to_string_lossy(), "/tls").with_access_mode(AccessMode::ReadOnly);
+        let tls_mount = Mount::bind_mount(directory.path().to_string_lossy(), "/tls")
+            .with_access_mode(AccessMode::ReadOnly);
         let client_auth = if require_client_auth { "yes" } else { "no" };
         let container_result = start_redis_container(
             "7-alpine",
@@ -111,9 +115,21 @@ impl TlsRedisServer {
             }
             Err(error @ ContainerStartError::Fixture { .. }) => return Err(error.into()),
         };
-        let ca_path = directory.path().join("ca.crt").to_string_lossy().into_owned();
-        let client_cert_path = directory.path().join("client.crt").to_string_lossy().into_owned();
-        let client_key_path = directory.path().join("client.key").to_string_lossy().into_owned();
+        let ca_path = directory
+            .path()
+            .join("ca.crt")
+            .to_string_lossy()
+            .into_owned();
+        let client_cert_path = directory
+            .path()
+            .join("client.crt")
+            .to_string_lossy()
+            .into_owned();
+        let client_key_path = directory
+            .path()
+            .join("client.key")
+            .to_string_lossy()
+            .into_owned();
         let server = Self {
             container,
             child,
@@ -135,15 +151,18 @@ impl TlsRedisServer {
             }
             sleep(Duration::from_millis(100));
         }
-        let logs = server.container.as_ref().map_or_else(String::new, |container| {
-            let stdout = container.stdout_to_vec().unwrap_or_default();
-            let stderr = container.stderr_to_vec().unwrap_or_default();
-            format!(
-                "stdout: {}; stderr: {}",
-                String::from_utf8_lossy(&stdout),
-                String::from_utf8_lossy(&stderr),
-            )
-        });
+        let logs = server
+            .container
+            .as_ref()
+            .map_or_else(String::new, |container| {
+                let stdout = container.stdout_to_vec().unwrap_or_default();
+                let stderr = container.stderr_to_vec().unwrap_or_default();
+                format!(
+                    "stdout: {}; stderr: {}",
+                    String::from_utf8_lossy(&stdout),
+                    String::from_utf8_lossy(&stderr),
+                )
+            });
         Err(format!("TLS Redis container did not become ready: {}", logs).into())
     }
 
@@ -194,8 +213,13 @@ impl Drop for TlsRedisServer {
     }
 }
 
-fn start_local_tls(directory: &std::path::Path, port: u16, require_client_auth: bool) -> Result<Child, Box<dyn Error>> {
-    let server = std::env::var_os("RER_TLS_TEST_REDIS_SERVER").unwrap_or_else(|| "redis-server".into());
+fn start_local_tls(
+    directory: &std::path::Path,
+    port: u16,
+    require_client_auth: bool,
+) -> Result<Child, Box<dyn Error>> {
+    let server =
+        std::env::var_os("RER_TLS_TEST_REDIS_SERVER").unwrap_or_else(|| "redis-server".into());
     let client_auth = if require_client_auth { "yes" } else { "no" };
     Ok(Command::new(server)
         .arg("--bind")
@@ -243,7 +267,9 @@ pub(super) fn generate_certificates(
 ) -> Result<(), Box<dyn Error>> {
     let ca_key = KeyPair::generate()?;
     let mut ca_params = CertificateParams::default();
-    ca_params.distinguished_name.push(DnType::CommonName, "Redis-Test-CA");
+    ca_params
+        .distinguished_name
+        .push(DnType::CommonName, "Redis-Test-CA");
     ca_params.is_ca = IsCa::Ca(BasicConstraints::Unconstrained);
     let ca_certificate = ca_params.self_signed(&ca_key)?;
     fs::write(directory.join("ca.crt"), ca_certificate.pem())?;
@@ -255,7 +281,9 @@ pub(super) fn generate_certificates(
         names.push("127.0.0.1".to_owned());
     }
     let mut server_params = CertificateParams::new(names)?;
-    server_params.distinguished_name.push(DnType::CommonName, "localhost");
+    server_params
+        .distinguished_name
+        .push(DnType::CommonName, "localhost");
     server_params
         .extended_key_usages
         .push(ExtendedKeyUsagePurpose::ServerAuth);
@@ -284,7 +312,9 @@ fn write_self_signed_ca(
 ) -> Result<(), Box<dyn Error>> {
     let key = KeyPair::generate()?;
     let mut params = CertificateParams::default();
-    params.distinguished_name.push(DnType::CommonName, common_name);
+    params
+        .distinguished_name
+        .push(DnType::CommonName, common_name);
     params.is_ca = IsCa::Ca(BasicConstraints::Unconstrained);
     let certificate = params.self_signed(&key)?;
     fs::write(certificate_path, certificate.pem())?;
@@ -340,7 +370,12 @@ fn make_fixture_files_readable(directory: &std::path::Path) -> Result<(), Box<dy
 /// # Returns
 ///
 /// `true` when a verified TLS connection receives `PONG`.
-fn responds_to_ping(url: &str, ca_path: &str, client_cert_path: &str, client_key_path: &str) -> bool {
+fn responds_to_ping(
+    url: &str,
+    ca_path: &str,
+    client_cert_path: &str,
+    client_key_path: &str,
+) -> bool {
     let _ = rustls::crypto::ring::default_provider().install_default();
     let Ok(root_cert) = fs::read(ca_path) else {
         return false;

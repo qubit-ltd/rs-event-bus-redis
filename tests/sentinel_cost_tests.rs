@@ -125,7 +125,8 @@ fn test_cost_summary_requires_exact_complete_counts() {
 }
 
 #[test]
-fn test_failed_warmup_flushes_dimensional_samples_and_counts_first() -> Result<(), Box<dyn std::error::Error>> {
+fn test_failed_warmup_flushes_dimensional_samples_and_counts_first()
+-> Result<(), Box<dyn std::error::Error>> {
     use std::fs::OpenOptions;
     use std::io::Read;
     use std::io::Write;
@@ -153,7 +154,10 @@ fn test_failed_warmup_flushes_dimensional_samples_and_counts_first() -> Result<(
         },
     ];
     let summary = summarize(&samples);
-    let mut evidence = OpenOptions::new().write(true).create_new(true).open(&path)?;
+    let mut evidence = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&path)?;
     writeln!(
         evidence,
         "mode,transport,concurrency,scenario,round,record_type,sample,attempts,successes,errors,unknown,latency_ns,outcome"
@@ -215,7 +219,10 @@ fn test_publish_content_validation_rejects_invalid_rows() {
         row
     }
     let expected: HashSet<_> = ["event-0-0".to_owned(), "event-0-1".to_owned()].into();
-    let valid = vec![row("event-0-0", vec![b'x'; 64]), row("event-0-1", vec![b'x'; 64])];
+    let valid = vec![
+        row("event-0-0", vec![b'x'; 64]),
+        row("event-0-1", vec![b'x'; 64]),
+    ];
     assert!(validate_rows(&valid, &expected, "topic").is_ok());
     assert!(validate_rows(&valid[..1], &expected, "topic").is_err());
     assert!(
@@ -236,7 +243,10 @@ fn test_publish_content_validation_rejects_invalid_rows() {
     );
     assert!(
         validate_rows(
-            &[row("event-0-0", vec![b'x'; 64]), row("unexpected", vec![b'x'; 64])],
+            &[
+                row("event-0-0", vec![b'x'; 64]),
+                row("unexpected", vec![b'x'; 64])
+            ],
             &expected,
             "topic"
         )
@@ -244,7 +254,10 @@ fn test_publish_content_validation_rejects_invalid_rows() {
     );
     assert!(
         validate_rows(
-            &[row("event-0-0", vec![b'x'; 64]), row("event-0-1", vec![b'y'; 64])],
+            &[
+                row("event-0-0", vec![b'x'; 64]),
+                row("event-0-1", vec![b'y'; 64])
+            ],
             &expected,
             "topic"
         )
@@ -258,7 +271,8 @@ fn test_publish_content_validation_rejects_invalid_rows() {
 }
 
 #[test]
-fn test_publish_content_observer_paginates_plaintext_and_tls() -> Result<(), Box<dyn std::error::Error>> {
+fn test_publish_content_observer_paginates_plaintext_and_tls()
+-> Result<(), Box<dyn std::error::Error>> {
     use qubit_event_bus_redis::naming::stream_key;
     use qubit_event_bus_redis::wire::WireFields;
     const N: usize = 129;
@@ -294,7 +308,14 @@ fn test_publish_content_observer_paginates_plaintext_and_tls() -> Result<(), Box
                 .query(&mut connection)?;
         }
     }
-    support::sentinel_cost::workload::validate_publish_contents(namespace, &prefix, 1, N, Some(&plain), None)?;
+    support::sentinel_cost::workload::validate_publish_contents(
+        namespace,
+        &prefix,
+        1,
+        N,
+        Some(&plain),
+        None,
+    )?;
 
     let namespace = "rer_cost_observer_tls";
     let prefix = format!("{namespace}-measure");
@@ -303,7 +324,14 @@ fn test_publish_content_observer_paginates_plaintext_and_tls() -> Result<(), Box
     let tls = support::tls_sentinel::TlsSentinel::start(false)?;
     tls.cost_seed_wire_rows(tls.original_master_port(), &stream, &wires)?;
     let before = tls.sentinel_proxy_counts();
-    support::sentinel_cost::workload::validate_publish_contents(namespace, &prefix, 1, N, None, Some(&tls))?;
+    support::sentinel_cost::workload::validate_publish_contents(
+        namespace,
+        &prefix,
+        1,
+        N,
+        None,
+        Some(&tls),
+    )?;
     assert_eq!(
         before,
         tls.sentinel_proxy_counts(),
@@ -324,7 +352,10 @@ fn test_cost_connection_snapshot_delta_is_saturating() {
             master: 17,
             sentinel: 9
         }),
-        ConnectionSnapshot { master: 5, sentinel: 5 }
+        ConnectionSnapshot {
+            master: 5,
+            sentinel: 5
+        }
     );
     assert_eq!(
         ConnectionSnapshot {
@@ -335,7 +366,10 @@ fn test_cost_connection_snapshot_delta_is_saturating() {
             master: 12,
             sentinel: 4
         }),
-        ConnectionSnapshot { master: 0, sentinel: 0 }
+        ConnectionSnapshot {
+            master: 0,
+            sentinel: 0
+        }
     );
 }
 

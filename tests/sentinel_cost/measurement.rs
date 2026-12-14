@@ -53,7 +53,11 @@ pub struct WarmupDimension<'a> {
 
 /// Rejects a summary unless every expected operation succeeded exactly once.
 pub fn assert_complete(summary: &Summary, expected: usize) -> Result<(), String> {
-    if summary.attempts != expected || summary.successes != expected || summary.errors != 0 || summary.unknown != 0 {
+    if summary.attempts != expected
+        || summary.successes != expected
+        || summary.errors != 0
+        || summary.unknown != 0
+    {
         return Err(format!(
             "expected={expected}, attempts={}, successes={}, errors={}, unknown={}",
             summary.attempts, summary.successes, summary.errors, summary.unknown
@@ -101,23 +105,32 @@ pub fn persist_and_validate_warmup(
         summary.attempts, summary.successes, summary.errors, summary.unknown
     )?;
     writer.flush()?;
-    assert_complete(summary, expected)
-        .map_err(|error| format!("{mode}/{transport}/c{concurrency}/{scenario}/r{round}/warm: {error}"))?;
+    assert_complete(summary, expected).map_err(|error| {
+        format!("{mode}/{transport}/c{concurrency}/{scenario}/r{round}/warm: {error}")
+    })?;
     Ok(())
 }
 
 pub fn summarize(samples: &[Sample]) -> Summary {
-    let mut successful: Vec<_> = samples.iter().filter(|s| s.outcome == "ok").map(|s| s.nanos).collect();
+    let mut successful: Vec<_> = samples
+        .iter()
+        .filter(|s| s.outcome == "ok")
+        .map(|s| s.nanos)
+        .collect();
     successful.sort_unstable();
     let percentile = |pct: usize| {
-        (!successful.is_empty()).then(|| successful[(successful.len() * pct).div_ceil(100).saturating_sub(1)])
+        (!successful.is_empty())
+            .then(|| successful[(successful.len() * pct).div_ceil(100).saturating_sub(1)])
     };
     let successes = successful.len();
     Summary {
         attempts: samples.len(),
         successes,
         errors: samples.len() - successes,
-        unknown: samples.iter().filter(|s| s.outcome.contains("outcome_unknown")).count(),
+        unknown: samples
+            .iter()
+            .filter(|s| s.outcome.contains("outcome_unknown"))
+            .count(),
         p50_ns: percentile(50),
         p95_ns: percentile(95),
         p99_ns: percentile(99),
