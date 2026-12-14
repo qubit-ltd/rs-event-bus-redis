@@ -52,7 +52,6 @@ fn examples_dir() -> Result<PathBuf, Box<dyn Error>> {
                     return Ok(examples);
                 }
             }
-            }
             Err("built facade examples were not found in Cargo's examples directories".to_owned())
         };
         if find_examples().is_err() {
