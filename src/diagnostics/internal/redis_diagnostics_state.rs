@@ -70,9 +70,10 @@ impl RedisDiagnosticsState {
         budget: Arc<ResourceBudget>,
     ) -> Result<Arc<Self>, RedisProviderError> {
         static NEXT_ID: AtomicU64 = AtomicU64::const_new(1);
-        let instance_id = NEXT_ID.relaxed().try_fetch_inc().map_err(|_| {
-            RedisProviderError::Operation("Redis diagnostics instance IDs exhausted")
-        })?;
+        let instance_id = NEXT_ID
+            .relaxed()
+            .try_fetch_inc()
+            .map_err(|_| RedisProviderError::Operation("Redis diagnostics instance IDs exhausted"))?;
         let state = Arc::new(Self {
             instance_id,
             mode,

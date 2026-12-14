@@ -14,17 +14,9 @@ use qubit_event_bus_redis::wire::WireFields;
 use redis::streams::StreamId;
 
 /// Checks that each stream row contains one expected, valid wire event.
-pub fn validate_rows(
-    rows: &[StreamId],
-    expected: &HashSet<String>,
-    topic: &str,
-) -> Result<(), String> {
+pub fn validate_rows(rows: &[StreamId], expected: &HashSet<String>, topic: &str) -> Result<(), String> {
     if rows.len() != expected.len() {
-        return Err(format!(
-            "row_count expected={} actual={}",
-            expected.len(),
-            rows.len()
-        ));
+        return Err(format!("row_count expected={} actual={}", expected.len(), rows.len()));
     }
     let topic = TopicAddress::new(topic).map_err(|_| "invalid_topic")?;
     let mut seen = HashSet::new();
@@ -44,9 +36,7 @@ pub fn validate_rows(
         if !seen.insert(id) {
             return Err("duplicate_event_id".into());
         }
-        let _decoded = fields
-            .into_parts(topic.clone())
-            .map_err(|_| "invalid_wire_fields")?;
+        let _decoded = fields.into_parts(topic.clone()).map_err(|_| "invalid_wire_fields")?;
     }
     if seen != *expected {
         return Err("missing_event_id".into());

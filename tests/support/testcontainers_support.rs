@@ -51,17 +51,13 @@ pub(crate) enum ContainerStartError {
 impl fmt::Display for ContainerStartError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Unavailable {
-                image_tag, source, ..
-            } => {
+            Self::Unavailable { image_tag, source, .. } => {
                 write!(
                     formatter,
                     "Redis container backend unavailable for redis:{image_tag}: {source}"
                 )?;
             }
-            Self::Fixture {
-                image_tag, source, ..
-            } => {
+            Self::Fixture { image_tag, source, .. } => {
                 write!(
                     formatter,
                     "Redis container fixture failed for redis:{image_tag}: {source}"
@@ -93,9 +89,7 @@ impl fmt::Display for ContainerStartError {
 impl Error for ContainerStartError {
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match self {
-            Self::Unavailable { source, .. } | Self::Fixture { source, .. } => {
-                Some(source.as_ref())
-            }
+            Self::Unavailable { source, .. } | Self::Fixture { source, .. } => Some(source.as_ref()),
         }
     }
 }
@@ -121,8 +115,7 @@ fn container_request(
     } else {
         "Ready to accept connections"
     };
-    let mut image = GenericImage::new("redis", image_tag)
-        .with_wait_for(WaitFor::message_on_stdout(ready_message));
+    let mut image = GenericImage::new("redis", image_tag).with_wait_for(WaitFor::message_on_stdout(ready_message));
     if !host_network {
         image = image.with_exposed_port(6379.tcp());
     }
@@ -192,31 +185,28 @@ fn start_container(
         });
     }
     let container_name = unique_container_name();
-    request
-        .with_container_name(&container_name)
-        .start()
-        .map_err(|source| {
-            // StartContainer can fail after Docker creates a container but before
-            // Testcontainers returns its RAII handle. Remove that owned attempt by name.
-            let cleanup = cleanup_failed_container(&container_name).err();
-            let mut error = classify_start_error(image_tag, source);
-            match &mut error {
-                ContainerStartError::Unavailable {
-                    container_name: name,
-                    cleanup_error,
-                    ..
-                }
-                | ContainerStartError::Fixture {
-                    container_name: name,
-                    cleanup_error,
-                    ..
-                } => {
-                    *name = Some(container_name);
-                    *cleanup_error = cleanup;
-                }
+    request.with_container_name(&container_name).start().map_err(|source| {
+        // StartContainer can fail after Docker creates a container but before
+        // Testcontainers returns its RAII handle. Remove that owned attempt by name.
+        let cleanup = cleanup_failed_container(&container_name).err();
+        let mut error = classify_start_error(image_tag, source);
+        match &mut error {
+            ContainerStartError::Unavailable {
+                container_name: name,
+                cleanup_error,
+                ..
             }
-            error
-        })
+            | ContainerStartError::Fixture {
+                container_name: name,
+                cleanup_error,
+                ..
+            } => {
+                *name = Some(container_name);
+                *cleanup_error = cleanup;
+            }
+        }
+        error
+    })
 }
 
 fn unique_container_name() -> String {
@@ -242,18 +232,10 @@ fn cleanup_failed_container(container_name: &str) -> Result<(), String> {
                     .build()
                     .map_err(|error| error.to_string())?;
                 runtime.block_on(async {
-                    let docker = docker_client_instance()
-                        .await
-                        .map_err(|error| error.to_string())?;
-                    let options = RemoveContainerOptionsBuilder::new()
-                        .force(true)
-                        .v(true)
-                        .build();
+                    let docker = docker_client_instance().await.map_err(|error| error.to_string())?;
+                    let options = RemoveContainerOptionsBuilder::new().force(true).v(true).build();
                     match docker.remove_container(container_name, Some(options)).await {
-                        Ok(())
-                        | Err(DockerError::DockerResponseServerError {
-                            status_code: 404, ..
-                        }) => Ok(()),
+                        Ok(()) | Err(DockerError::DockerResponseServerError { status_code: 404, .. }) => Ok(()),
                         Err(error) => Err(error.to_string()),
                     }
                 })
@@ -321,10 +303,7 @@ mod tests {
         ];
         for source in errors {
             let error = classify_start_error("7-alpine", source.into());
-            assert!(
-                matches!(error, ContainerStartError::Unavailable { .. }),
-                "{error}"
-            );
+            assert!(matches!(error, ContainerStartError::Unavailable { .. }), "{error}");
             assert!(error.to_string().contains("redis:7-alpine"));
             assert!(error.source().is_some());
         }
@@ -343,10 +322,7 @@ mod tests {
         ];
         for source in errors {
             let error = classify_start_error("7-alpine", source);
-            assert!(
-                matches!(error, ContainerStartError::Fixture { .. }),
-                "{error}"
-            );
+            assert!(matches!(error, ContainerStartError::Fixture { .. }), "{error}");
             assert!(error.to_string().contains("redis:7-alpine"));
             assert!(error.source().is_some());
         }
@@ -357,8 +333,7 @@ mod tests {
         let error = ContainerStartError::Fixture {
             image_tag: "7-alpine".into(),
             source: Box::new(
-                ClientError::StartContainer(std::io::Error::other("original start failure").into())
-                    .into(),
+                ClientError::StartContainer(std::io::Error::other("original start failure").into()).into(),
             ),
             container_name: Some("rer-redis-attempt".into()),
             cleanup_error: Some("cleanup denied".into()),

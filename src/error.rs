@@ -37,9 +37,7 @@ use crate::redis_provider_error::from_redis_error as classify_redis_error;
 ///
 /// An invalid-configuration failure suitable for a provider factory.
 #[cfg(any(feature = "sync", feature = "async"))]
-pub(crate) fn diagnostics_provider_failure(
-    error: RedisProviderError,
-) -> ProviderFailure<EventBusProviderError> {
+pub(crate) fn diagnostics_provider_failure(error: RedisProviderError) -> ProviderFailure<EventBusProviderError> {
     ProviderFailure::invalid_configuration(EventBusProviderError::provider(error))
 }
 
@@ -52,8 +50,7 @@ mod diagnostics_provider_failure_tests {
 
     #[test]
     fn test_diagnostics_registration_failure_is_invalid_configuration() {
-        let failure =
-            diagnostics_provider_failure(RedisProviderError::Operation("registration failed"));
+        let failure = diagnostics_provider_failure(RedisProviderError::Operation("registration failed"));
         assert_eq!(failure.kind(), ProviderFailureKind::InvalidConfiguration);
     }
 }
@@ -89,13 +86,10 @@ pub(crate) fn to_spi_error(
             Some(false),
         ),
         RedisProviderError::ResponseTooLarge => ("receive_response_too_large", Some(true)),
-        RedisProviderError::Transport {
-            kind, retryable, ..
-        } => (*kind, *retryable),
-        RedisProviderError::OutcomeUnknown { operation } => (
-            "outcome_unknown",
-            Some(matches!(*operation, "settle" | "receive")),
-        ),
+        RedisProviderError::Transport { kind, retryable, .. } => (*kind, *retryable),
+        RedisProviderError::OutcomeUnknown { operation } => {
+            ("outcome_unknown", Some(matches!(*operation, "settle" | "receive")))
+        }
         RedisProviderError::ResourceLimit { .. } => ("resource_limit", Some(true)),
         RedisProviderError::PayloadTooLarge => ("payload_too_large", Some(false)),
         RedisProviderError::WireTooLarge => ("wire_too_large", Some(false)),
@@ -123,11 +117,7 @@ pub(crate) fn to_spi_error(
 ///
 /// A stable SPI publish error without raw client diagnostics.
 #[cfg(any(feature = "sync", feature = "async"))]
-pub(crate) fn to_publish_error(
-    topic: &TopicAddress,
-    source: RedisProviderError,
-    effect: PublishEffect,
-) -> SpiError {
+pub(crate) fn to_publish_error(topic: &TopicAddress, source: RedisProviderError, effect: PublishEffect) -> SpiError {
     let error = to_spi_error("publish", Some(topic), source);
     let SpiError::Operation {
         provider_id,
@@ -178,9 +168,7 @@ pub(crate) fn query_publish_error(topic: &TopicAddress, error: &RedisError) -> S
             retryable: Some(false),
         }
     } else if error.code().is_none() {
-        RedisProviderError::OutcomeUnknown {
-            operation: "publish",
-        }
+        RedisProviderError::OutcomeUnknown { operation: "publish" }
     } else {
         classify_redis_error("publish", error)
     };
@@ -201,9 +189,7 @@ pub(crate) fn query_publish_error(topic: &TopicAddress, error: &RedisError) -> S
 pub(crate) fn invalid_publish_reply(topic: &TopicAddress) -> SpiError {
     to_publish_error(
         topic,
-        RedisProviderError::OutcomeUnknown {
-            operation: "publish",
-        },
+        RedisProviderError::OutcomeUnknown { operation: "publish" },
         PublishEffect::MayHaveBeenAccepted,
     )
 }
@@ -222,10 +208,6 @@ pub(crate) fn invalid_publish_reply(topic: &TopicAddress) -> SpiError {
 ///
 /// A sanitized SPI failure carrying the known category and retryability hint.
 #[cfg(any(feature = "sync", feature = "async"))]
-pub(crate) fn from_redis_error(
-    operation: &'static str,
-    topic: Option<&TopicAddress>,
-    source: &RedisError,
-) -> SpiError {
+pub(crate) fn from_redis_error(operation: &'static str, topic: Option<&TopicAddress>, source: &RedisError) -> SpiError {
     to_spi_error(operation, topic, classify_redis_error(operation, source))
 }

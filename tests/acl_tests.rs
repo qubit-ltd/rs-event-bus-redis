@@ -21,12 +21,7 @@ fn test_documented_acl_parameters_match_both_guides() {
     assert_eq!(english, chinese, "bilingual ACL commands drifted");
     let namespace = "guide-acl";
     let topic = "events";
-    let group = qubit_event_bus_redis::naming::group_name(
-        namespace,
-        topic,
-        "billing-worker",
-        Some("billing"),
-    );
+    let group = qubit_event_bus_redis::naming::group_name(namespace, topic, "billing-worker", Some("billing"));
     let stream = qubit_event_bus_redis::naming::stream_key(namespace, topic);
     let quarantine = qubit_event_bus_redis::naming::poison_key(namespace, topic, &group);
     for guide in documentation_tests::GUIDES {
@@ -152,8 +147,7 @@ fn image() -> String {
 }
 
 fn parent(case: &str, helper: &str) {
-    run_workflow(&image(), case, helper)
-        .unwrap_or_else(|error| panic!("restricted ACL workflow failed: {error}"));
+    run_workflow(&image(), case, helper).unwrap_or_else(|error| panic!("restricted ACL workflow failed: {error}"));
 }
 
 #[cfg(feature = "sync")]
@@ -253,14 +247,8 @@ fn config(namespace: &str) -> EventBusConfig {
         options.insert("redis.sentinel.nodes".into(), nodes);
         options.insert("redis.sentinel.service_name".into(), "qeventbus".into());
         if std::env::var_os("RER_SENTINEL_CREDENTIALS").is_none() {
-            options.insert(
-                "redis.sentinel.username_env".into(),
-                "RER_SENTINEL_USER".into(),
-            );
-            options.insert(
-                "redis.sentinel.password_env".into(),
-                "RER_SENTINEL_PASSWORD".into(),
-            );
+            options.insert("redis.sentinel.username_env".into(), "RER_SENTINEL_USER".into());
+            options.insert("redis.sentinel.password_env".into(), "RER_SENTINEL_PASSWORD".into());
         }
     }
     EventBusConfig::default().with_provider_options(options)
@@ -279,11 +267,7 @@ fn request() -> Result<SpiSubscriptionRequest, Box<dyn Error>> {
     ))
 }
 
-pub(crate) fn message(
-    topic: &str,
-    id: &str,
-    bytes: &[u8],
-) -> Result<OutboundMessage, Box<dyn Error>> {
+pub(crate) fn message(topic: &str, id: &str, bytes: &[u8]) -> Result<OutboundMessage, Box<dyn Error>> {
     Ok(OutboundMessage::new(
         TopicAddress::new(topic)?,
         EventId::new(id)?,
@@ -300,9 +284,7 @@ pub(crate) fn message(
 }
 
 fn marker(name: &str) -> std::path::PathBuf {
-    std::env::var_os(name)
-        .expect("parent sets marker path")
-        .into()
+    std::env::var_os(name).expect("parent sets marker path").into()
 }
 
 fn signal_ready_and_wait() -> Result<(), Box<dyn Error>> {
@@ -360,8 +342,7 @@ fn sync_child() -> Result<(), Box<dyn Error>> {
     } else {
         match outcome {
             Err(error @ SpiError::Operation { .. }) => {
-                let expected = if matches!(case.as_str(), "missing_eval" | "missing_quarantine_key")
-                {
+                let expected = if matches!(case.as_str(), "missing_eval" | "missing_quarantine_key") {
                     "authentication"
                 } else {
                     "outcome_unknown"
@@ -387,10 +368,7 @@ fn assert_outside_namespace_denied_sync(namespace: &str) -> Result<(), Box<dyn E
     let bus = RedisEventBusProvider
         .create_configured(&config(&format!("{namespace}-unrelated")))
         .map_err(|failure| failure.into_error())?;
-    assert!(
-        bus.publish(message("events", "unrelated-write", b"x")?)
-            .is_err()
-    );
+    assert!(bus.publish(message("events", "unrelated-write", b"x")?).is_err());
     let _ = bus
         .subscribe(request()?)
         .err()
@@ -408,11 +386,8 @@ async fn async_child() -> Result<(), Box<dyn Error>> {
         .await
         .map_err(|failure| failure.into_error())?;
     let mut subscription = bus.subscribe(request()?).await?;
-    let _ = bus
-        .publish(message("events", "restricted-publish", b"normal")?)
-        .await?;
-    let ReceiveOutcome::Message(message) = subscription.receive(Duration::from_secs(3)).await?
-    else {
+    let _ = bus.publish(message("events", "restricted-publish", b"normal")?).await?;
+    let ReceiveOutcome::Message(message) = subscription.receive(Duration::from_secs(3)).await? else {
         return Err("restricted account did not receive its published event".into());
     };
     let settle = subscription
@@ -442,8 +417,7 @@ async fn async_child() -> Result<(), Box<dyn Error>> {
     } else {
         match outcome {
             Err(error @ SpiError::Operation { .. }) => {
-                let expected = if matches!(case.as_str(), "missing_eval" | "missing_quarantine_key")
-                {
+                let expected = if matches!(case.as_str(), "missing_eval" | "missing_quarantine_key") {
                     "authentication"
                 } else {
                     "outcome_unknown"
@@ -470,11 +444,7 @@ async fn assert_outside_namespace_denied_async(namespace: &str) -> Result<(), Bo
         .create_configured(&config(&format!("{namespace}-unrelated")))
         .await
         .map_err(|failure| failure.into_error())?;
-    assert!(
-        bus.publish(message("events", "unrelated-write", b"x")?)
-            .await
-            .is_err()
-    );
+    assert!(bus.publish(message("events", "unrelated-write", b"x")?).await.is_err());
     let _ = bus
         .subscribe(request()?)
         .await
@@ -486,8 +456,7 @@ async fn assert_outside_namespace_denied_async(namespace: &str) -> Result<(), Bo
 #[cfg(feature = "sync")]
 #[test]
 fn test_concurrent_sentinel_fixture_starts_use_distinct_ports() {
-    let start =
-        || std::thread::spawn(|| SentinelServer::start().map_err(|error| error.to_string()));
+    let start = || std::thread::spawn(|| SentinelServer::start().map_err(|error| error.to_string()));
     let first_thread = start();
     let second_thread = start();
     let first = first_thread
@@ -501,24 +470,12 @@ fn test_concurrent_sentinel_fixture_starts_use_distinct_ports() {
     let first_ports: Vec<_> = first
         .endpoints()
         .split(',')
-        .map(|endpoint| {
-            endpoint
-                .rsplit(':')
-                .next()
-                .expect("endpoint port")
-                .to_owned()
-        })
+        .map(|endpoint| endpoint.rsplit(':').next().expect("endpoint port").to_owned())
         .collect();
     let second_ports: Vec<_> = second
         .endpoints()
         .split(',')
-        .map(|endpoint| {
-            endpoint
-                .rsplit(':')
-                .next()
-                .expect("endpoint port")
-                .to_owned()
-        })
+        .map(|endpoint| endpoint.rsplit(':').next().expect("endpoint port").to_owned())
         .collect();
 
     assert!(
@@ -554,8 +511,7 @@ fn test_sync_sentinel_acl_child() {
 #[test]
 #[ignore = "launched by the parent Sentinel ACL integration test"]
 fn test_async_sentinel_acl_child() {
-    block_on(async_sentinel_child())
-        .unwrap_or_else(|error| panic!("Sentinel ACL child failed: {error}"));
+    block_on(async_sentinel_child()).unwrap_or_else(|error| panic!("Sentinel ACL child failed: {error}"));
 }
 
 #[cfg(feature = "sync")]
@@ -578,9 +534,7 @@ fn sync_sentinel_child() -> Result<(), Box<dyn Error>> {
                 ..
             } => {}
             error => {
-                return Err(
-                    format!("Sentinel setup failure had unexpected category: {error}").into(),
-                );
+                return Err(format!("Sentinel setup failure had unexpected category: {error}").into());
             }
         }
         let display = error.to_string();
@@ -597,10 +551,7 @@ fn sync_sentinel_child() -> Result<(), Box<dyn Error>> {
             "error leaked incorrect password: {display}"
         );
         for endpoint in std::env::var("RER_SENTINEL_NODES")?.split(',') {
-            assert!(
-                !display.contains(endpoint),
-                "error leaked Sentinel endpoint: {display}"
-            );
+            assert!(!display.contains(endpoint), "error leaked Sentinel endpoint: {display}");
         }
     } else {
         match result {
@@ -639,9 +590,7 @@ async fn async_sentinel_child() -> Result<(), Box<dyn Error>> {
                 ..
             } => {}
             error => {
-                return Err(
-                    format!("Sentinel setup failure had unexpected category: {error}").into(),
-                );
+                return Err(format!("Sentinel setup failure had unexpected category: {error}").into());
             }
         }
         let display = error.to_string();
@@ -658,10 +607,7 @@ async fn async_sentinel_child() -> Result<(), Box<dyn Error>> {
             "error leaked incorrect password: {display}"
         );
         for endpoint in std::env::var("RER_SENTINEL_NODES")?.split(',') {
-            assert!(
-                !display.contains(endpoint),
-                "error leaked Sentinel endpoint: {display}"
-            );
+            assert!(!display.contains(endpoint), "error leaked Sentinel endpoint: {display}");
         }
     } else {
         match result {

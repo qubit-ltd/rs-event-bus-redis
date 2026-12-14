@@ -33,12 +33,7 @@ use crate::support::testcontainers_support::start_redis_container_with_host_port
 
 #[test]
 fn test_redis_fixture_starts_with_testcontainers() -> Result<(), Box<dyn Error>> {
-    let container = start_redis_container(
-        "7-alpine",
-        ["redis-server", "--appendonly", "no"],
-        &[],
-        None,
-    )?;
+    let container = start_redis_container("7-alpine", ["redis-server", "--appendonly", "no"], &[], None)?;
     assert_redis_port_is_loopback_only(&container)?;
     let port = container.get_host_port_ipv4(6379)?;
     let client = Client::open(format!("redis://127.0.0.1:{port}/"))?;
@@ -61,9 +56,7 @@ fn test_redis_fixture_starts_with_testcontainers() -> Result<(), Box<dyn Error>>
 }
 
 fn assert_redis_port_is_loopback_only(container: &RedisContainer) -> Result<(), Box<dyn Error>> {
-    let runtime = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()?;
+    let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
     let docker = runtime.block_on(docker_client_instance())?;
     let inspection = runtime.block_on(docker.inspect_container(container.id(), None))?;
     let bindings = inspection
@@ -85,16 +78,12 @@ fn assert_redis_port_is_loopback_only(container: &RedisContainer) -> Result<(), 
 fn test_failed_container_start_cleans_owned_attempt() -> Result<(), Box<dyn Error>> {
     let occupied = std::net::TcpListener::bind(("0.0.0.0", 0))?;
     let port = occupied.local_addr()?.port();
-    let error = match start_redis_container_with_host_port(
-        "7-alpine",
-        ["redis-server", "--appendonly", "no"],
-        &[],
-        None,
-        port,
-    ) {
-        Ok(_) => return Err("container unexpectedly claimed the occupied host port".into()),
-        Err(error) => error,
-    };
+    let error =
+        match start_redis_container_with_host_port("7-alpine", ["redis-server", "--appendonly", "no"], &[], None, port)
+        {
+            Ok(_) => return Err("container unexpectedly claimed the occupied host port".into()),
+            Err(error) => error,
+        };
     let ContainerStartError::Fixture {
         source,
         container_name: Some(name),
@@ -109,9 +98,7 @@ fn test_failed_container_start_cleans_owned_attempt() -> Result<(), Box<dyn Erro
         TestcontainersError::Client(ClientError::StartContainer(_))
     ));
     assert!(cleanup_error.is_none(), "{error}");
-    let runtime = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()?;
+    let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
     let inspection = runtime.block_on(async {
         let docker = docker_client_instance().await?;
         docker
@@ -122,12 +109,10 @@ fn test_failed_container_start_cleans_owned_attempt() -> Result<(), Box<dyn Erro
     assert!(
         matches!(
             inspection,
-            Err(ClientError::InspectContainer(
-                DockerError::DockerResponseServerError {
-                    status_code: 404,
-                    ..
-                }
-            ))
+            Err(ClientError::InspectContainer(DockerError::DockerResponseServerError {
+                status_code: 404,
+                ..
+            }))
         ),
         "failed start leaked its owned container {name}: {inspection:?}"
     );
@@ -212,11 +197,7 @@ fn test_redis_6_2_supports_pending_entry_recovery() -> Result<(), Box<dyn Error>
         .arg(">")
         .query(&mut connection)?;
     assert_eq!(
-        read.map(|reply| reply
-            .keys
-            .into_iter()
-            .map(|stream| stream.ids.len())
-            .sum::<usize>()),
+        read.map(|reply| reply.keys.into_iter().map(|stream| stream.ids.len()).sum::<usize>()),
         Some(1)
     );
     let claimed: StreamAutoClaimReply = cmd("XAUTOCLAIM")
