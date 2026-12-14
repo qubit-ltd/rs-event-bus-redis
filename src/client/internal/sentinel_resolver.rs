@@ -9,8 +9,7 @@
 use std::str::from_utf8;
 #[cfg(feature = "sync")]
 use std::sync::Mutex;
-use std::sync::atomic::AtomicUsize;
-use std::sync::atomic::Ordering;
+use qubit_atomic::atomic::primitive::AtomicUsize;
 #[cfg(feature = "sync")]
 use std::time::Duration;
 
@@ -235,7 +234,7 @@ impl SentinelResolver {
     #[cfg(feature = "sync")]
     pub(crate) fn connect_sync(&self, max_response_bytes: Option<usize>) -> Result<Connection, RedisError> {
         let mut last_error = discovery_error();
-        let start = self.preferred.load(Ordering::Relaxed);
+        let start = self.preferred.load_relaxed();
         for offset in 0..self.endpoints.len() {
             let index = (start + offset) % self.endpoints.len();
             let attempt = (|| {
@@ -256,7 +255,7 @@ impl SentinelResolver {
             })();
             match attempt {
                 Ok(connection) => {
-                    self.preferred.store(index, Ordering::Relaxed);
+                    self.preferred.store_relaxed(index);
                     return Ok(connection);
                 }
                 Err(error) => last_error = error,
@@ -288,7 +287,7 @@ impl SentinelResolver {
         max_response_bytes: Option<usize>,
     ) -> Result<MultiplexedConnection, RedisProviderError> {
         let mut last_error = from_redis_error("connect", &discovery_error());
-        let start = self.preferred.load(Ordering::Relaxed);
+        let start = self.preferred.load_relaxed();
         for offset in 0..self.endpoints.len() {
             let index = (start + offset) % self.endpoints.len();
             let attempt = async {
@@ -315,7 +314,7 @@ impl SentinelResolver {
             .await;
             match attempt {
                 Ok(connection) => {
-                    self.preferred.store(index, Ordering::Relaxed);
+                    self.preferred.store_relaxed(index);
                     return Ok(connection);
                 }
                 Err(error) => last_error = error,

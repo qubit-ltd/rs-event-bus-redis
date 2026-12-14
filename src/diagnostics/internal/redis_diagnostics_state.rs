@@ -8,8 +8,7 @@
 //! Internal counter state associated with one SPI lifetime.
 
 use std::sync::Arc;
-use std::sync::atomic::AtomicU64;
-use std::sync::atomic::Ordering;
+use qubit_atomic::atomic::primitive::AtomicU64;
 
 use super::RedisDiagnosticCounter;
 use crate::client::ResourceBudget;
@@ -69,21 +68,10 @@ impl RedisDiagnosticsState {
         namespace: &str,
         budget: Arc<ResourceBudget>,
     ) -> Result<Arc<Self>, RedisProviderError> {
-        static NEXT_ID: AtomicU64 = AtomicU64::new(1);
-        let instance_id = loop {
-            let current = NEXT_ID.load(Ordering::Relaxed);
-            let Some(next) = current.checked_add(1) else {
-                return Err(RedisProviderError::Operation(
-                    "Redis diagnostics instance IDs exhausted",
-                ));
-            };
-            if NEXT_ID
-                .compare_exchange(current, next, Ordering::Relaxed, Ordering::Relaxed)
-                .is_ok()
-            {
-                break current;
-            }
-        };
+        static NEXT_ID: AtomicU64 = AtomicU64::const_new(1);
+        let instance_id = NEXT_ID.relaxed().try_fetch_inc().map_err(|_| {
+            RedisProviderError::Operation("Redis diagnostics instance IDs exhausted")
+        })?;
         let state = Arc::new(Self {
             instance_id,
             mode,
@@ -128,7 +116,7 @@ impl RedisDiagnosticsState {
             RedisDiagnosticCounter::QuarantineSucceeded => &self.quarantine_succeeded,
             RedisDiagnosticCounter::DeliveryGaps => &self.delivery_gaps,
         };
-        let _ = counter.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |n| Some(n.saturating_add(1)));
+        let _ = counter.relaxed().fetch_saturating_add(1);
     }
 
     /// Reads independent atomic values into a secret-safe public snapshot.
@@ -140,17 +128,17 @@ impl RedisDiagnosticsState {
             general_in_flight: self.budget.general_in_flight(),
             settlement_in_flight: self.budget.settlement_in_flight(),
             active_receivers: self.budget.active_receivers(),
-            command_rejections: self.command_rejections.load(Ordering::Relaxed),
-            receiver_rejections: self.receiver_rejections.load(Ordering::Relaxed),
-            connection_attempts: self.connection_attempts.load(Ordering::Relaxed),
-            connection_failures: self.connection_failures.load(Ordering::Relaxed),
-            publish_accepted: self.publish_accepted.load(Ordering::Relaxed),
-            publish_unknown: self.publish_unknown.load(Ordering::Relaxed),
-            receive_unknown: self.receive_unknown.load(Ordering::Relaxed),
-            settlement_unknown: self.settlement_unknown.load(Ordering::Relaxed),
-            recovery_claim_commands: self.recovery_claim_commands.load(Ordering::Relaxed),
-            quarantine_succeeded: self.quarantine_succeeded.load(Ordering::Relaxed),
-            delivery_gaps: self.delivery_gaps.load(Ordering::Relaxed),
+            command_rejections: self.command_rejections.load_relaxed(),
+            receiver_rejections: self.receiver_rejections.load_relaxed(),
+            connection_attempts: self.connection_attempts.load_relaxed(),
+            connection_failures: self.connection_failures.load_relaxed(),
+            publish_accepted: self.publish_accepted.load_relaxed(),
+            publish_unknown: self.publish_unknown.load_relaxed(),
+            receive_unknown: self.receive_unknown.load_relaxed(),
+            settlement_unknown: self.settlement_unknown.load_relaxed(),
+            recovery_claim_commands: self.recovery_claim_commands.load_relaxed(),
+            quarantine_succeeded: self.quarantine_succeeded.load_relaxed(),
+            delivery_gaps: self.delivery_gaps.load_relaxed(),
         }
     }
 }
