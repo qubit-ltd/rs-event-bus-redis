@@ -106,6 +106,7 @@ pub(in crate::client) fn build_client(
     if matches!(connection_info.addr(), ConnectionAddr::TcpTls { .. }) {
         // redis-rs deliberately leaves rustls' crypto provider to the host.
         // Select ring only when no process provider is already installed.
+        #[allow(deprecated)]
         let _ = rustls::crypto::ring::default_provider().install_default();
     }
     match certificates {

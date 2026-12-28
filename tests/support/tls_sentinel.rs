@@ -472,6 +472,7 @@ impl TlsSentinel {
     }
 
     fn tls_connection(&self, port: u16) -> Result<redis::Connection, Box<dyn Error>> {
+        #[allow(deprecated)]
         let _ = rustls::crypto::ring::default_provider().install_default();
         let client = context(
             Client::build_with_tls(
@@ -716,6 +717,7 @@ fn query_master_port(port: u16, tls: bool, ca_path: &str) -> Result<u16, Box<dyn
 }
 
 fn tls_client(port: u16, ca_path: &str) -> Result<Client, Box<dyn Error>> {
+    #[allow(deprecated)]
     let _ = rustls::crypto::ring::default_provider().install_default();
     Ok(Client::build_with_tls(
         format!("rediss://localhost:{port}/"),
