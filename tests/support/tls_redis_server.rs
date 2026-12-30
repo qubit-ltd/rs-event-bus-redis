@@ -341,7 +341,7 @@ fn make_fixture_files_readable(directory: &std::path::Path) -> Result<(), Box<dy
 ///
 /// `true` when a verified TLS connection receives `PONG`.
 fn responds_to_ping(url: &str, ca_path: &str, client_cert_path: &str, client_key_path: &str) -> bool {
-    let _ = rustls::crypto::ring::default_provider().install_default();
+    let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
     let Ok(root_cert) = fs::read(ca_path) else {
         return false;
     };

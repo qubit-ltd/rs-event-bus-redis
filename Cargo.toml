@@ -1,6 +1,6 @@
 [package]
 name = "qubit-event-bus-redis"
-version = "0.7.4"
+version = "0.8.0"
 edition = "2024"
 rust-version = "1.100.1"
 authors = ["Haixing Hu <starfish.hu@gmail.com>"]
@@ -34,16 +34,16 @@ discovery = ["qubit-event-bus/discovery", "qubit-spi/inventory"]
 conformance = ["qubit-event-bus/conformance"]
 
 [dependencies]
-qubit-atomic = { version = "0.19.0", path = "../rs-atomic" }
+qubit-atomic = "^0.19"
 serde = { version = "^1.0", features = ["derive"] }
 serde_json = "^1.0"
 thiserror = "^2.0"
-rustls = { version = "^0.23", default-features = false, features = ["ring", "std", "tls12"] }
+rustls = { version = "^0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
 async-lock = { version = "^3.5", optional = true }
 async-io = { version = "^2.6", optional = true }
-qubit-event-bus = { version = "^0.21" }
-qubit-spi = "^0.14"
-qubit-id = { version = "^0.7", default-features = false, features = ["uuid"] }
+qubit-event-bus = "^0.22"
+qubit-spi = "^0.15"
+qubit-id = { version = "^0.8", default-features = false, features = ["uuid"] }
 
 [dependencies.redis]
 package = "qubit-redis"
@@ -58,7 +58,7 @@ tempfile = "^3.27"
 testcontainers = { version = "^0.28", features = ["blocking"] }
 rcgen = "^0.13"
 tokio = { version = "^1.54", features = ["rt", "macros"] }
-qubit-retry = "^0.26"
+qubit-retry = "^0.27"
 
 [dev-dependencies.redis]
 package = "qubit-redis"
