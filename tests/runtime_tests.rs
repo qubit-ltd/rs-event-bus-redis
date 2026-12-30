@@ -19,13 +19,18 @@ use redis::RedisError;
 use redis::cmd;
 use redis::streams::StreamAutoClaimReply;
 use redis::streams::StreamReadReply;
+#[cfg(target_os = "linux")]
 use testcontainers::TestcontainersError;
+#[cfg(target_os = "linux")]
 use testcontainers::bollard::errors::Error as DockerError;
 use testcontainers::core::client::docker_client_instance;
+#[cfg(target_os = "linux")]
 use testcontainers::core::error::ClientError;
 
+#[cfg(target_os = "linux")]
 use crate::support::fixture_consumer::run as run_fixture_consumer;
 use crate::support::redis_server::RedisServer;
+#[cfg(target_os = "linux")]
 use crate::support::testcontainers_support::ContainerStartError;
 use crate::support::testcontainers_support::RedisContainer;
 use crate::support::testcontainers_support::start_redis_container;
@@ -75,6 +80,7 @@ fn assert_redis_port_is_loopback_only(container: &RedisContainer) -> Result<(), 
 }
 
 #[test]
+#[cfg(target_os = "linux")]
 fn test_failed_container_start_cleans_owned_attempt() -> Result<(), Box<dyn Error>> {
     let occupied = std::net::TcpListener::bind(("0.0.0.0", 0))?;
     let port = occupied.local_addr()?.port();
@@ -120,12 +126,14 @@ fn test_failed_container_start_cleans_owned_attempt() -> Result<(), Box<dyn Erro
 }
 
 #[test]
+#[cfg(target_os = "linux")]
 fn test_smol_consumer_uses_isolated_production_features() -> Result<(), Box<dyn Error>> {
     let server = RedisServer::start()?;
     run_fixture_consumer("async_smol_consumer", server.url(), true)
 }
 
 #[test]
+#[cfg(target_os = "linux")]
 fn test_tokio_consumer_uses_isolated_production_features() -> Result<(), Box<dyn Error>> {
     let server = RedisServer::start()?;
     run_fixture_consumer("async_tokio_consumer", server.url(), true)

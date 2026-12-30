@@ -17,7 +17,6 @@ use std::process::Command;
 use std::process::Stdio;
 use std::thread;
 use std::time::Duration;
-#[cfg(target_os = "linux")]
 use std::time::Instant;
 
 #[cfg(target_os = "linux")]
@@ -59,6 +58,7 @@ fn test_readiness_blackhole_is_bounded() -> Result<(), Box<dyn Error>> {
                 Err(error) => panic!("accept failed: {error}"),
             }
         };
+        stream.set_nonblocking(false).unwrap();
         stream.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
         let mut request = [0_u8; 14];
         stream.read_exact(&mut request).unwrap();
@@ -131,6 +131,7 @@ fn readiness_endpoint(reply: &'static [u8]) -> Result<ReadinessEndpoint, Box<dyn
         };
         use std::io::Read;
         use std::io::Write;
+        stream.set_nonblocking(false).unwrap();
         stream.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
         let mut request = [0_u8; 14];
         stream.read_exact(&mut request).unwrap();

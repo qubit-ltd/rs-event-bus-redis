@@ -27,11 +27,13 @@ use testcontainers::core::Mount;
 
 use super::testcontainers_support::ContainerStartError;
 use super::testcontainers_support::RedisContainer;
-use super::testcontainers_support::start_redis_container;
+use super::testcontainers_support::start_sentinel_network;
+use super::testcontainers_support::start_sentinel_peer;
 
 /// Owns the Redis and Sentinel containers used by a failover test.
 pub struct SentinelServer {
     containers: Vec<RedisContainer>,
+    network: Option<RedisContainer>,
     children: Vec<Child>,
     directories: Vec<TempDir>,
     sentinel_ports: Vec<u16>,
@@ -40,8 +42,7 @@ pub struct SentinelServer {
 }
 
 impl SentinelServer {
-    /// Starts owned master, replica, and three Sentinel containers on host
-    /// networking.
+    /// Starts an isolated master, replica, and three Sentinel nodes.
     ///
     /// Returns the ready isolated fixture. Performs blocking
     /// Docker/Redis/filesystem IO; returns port, temporary-directory,
@@ -70,15 +71,16 @@ impl SentinelServer {
     }
 
     fn start_docker() -> Result<Self, Box<dyn Error>> {
+        let (network, [master_port, replica_port, first, second, third]) = start_sentinel_network()?;
         let mut server = Self {
             containers: Vec::new(),
+            network: Some(network),
             children: Vec::new(),
             directories: Vec::new(),
             sentinel_ports: Vec::new(),
-            master_port: free_port()?,
-            replica_port: free_port()?,
+            master_port,
+            replica_port,
         };
-        let replica_port = server.replica_port;
         let data_dir = TempDir::new()?;
         server.start_container(
             [
@@ -86,7 +88,7 @@ impl SentinelServer {
                 "--port",
                 &server.master_port.to_string(),
                 "--bind",
-                "127.0.0.1",
+                "0.0.0.0",
                 "--dir",
                 "/data",
                 "--appendonly",
@@ -103,7 +105,7 @@ impl SentinelServer {
                 "--port",
                 &replica_port.to_string(),
                 "--bind",
-                "127.0.0.1",
+                "0.0.0.0",
                 "--dir",
                 "/data",
                 "--replicaof",
@@ -114,13 +116,12 @@ impl SentinelServer {
         )?;
         server.directories.push(replica_dir);
 
-        for _ in 0..3 {
-            let port = free_port()?;
+        for port in [first, second, third] {
             let directory = TempDir::new()?;
-            // Every peer shares the host network, so loopback names the same
-            // host rather than a container-private network interface.
+            // Peers share loopback, and Docker forwards host connections to
+            // the bridge interface on the same ports.
             let config = format!(
-                "port {port}\nbind 127.0.0.1\ndir /data\nsentinel monitor qeventbus 127.0.0.1 {} 2\nsentinel down-after-milliseconds qeventbus 2000\nsentinel failover-timeout qeventbus 10000\nsentinel parallel-syncs qeventbus 1\n",
+                "port {port}\nbind 0.0.0.0\ndir /data\nsentinel monitor qeventbus 127.0.0.1 {} 2\nsentinel down-after-milliseconds qeventbus 2000\nsentinel failover-timeout qeventbus 10000\nsentinel parallel-syncs qeventbus 1\n",
                 server.master_port,
             );
             fs::write(directory.path().join("sentinel.conf"), config)?;
@@ -135,24 +136,24 @@ impl SentinelServer {
         Ok(server)
     }
 
-    /// Starts one host-network peer, allowing fallback only before any peer
+    /// Starts one Docker peer, allowing fallback only before any peer
     /// has been created successfully.
     fn start_container<const N: usize>(&mut self, command: [&str; N], mounts: &[Mount]) -> Result<(), Box<dyn Error>> {
-        let container =
-            start_redis_container("7-alpine", command, mounts, Some("host")).map_err(|error| match error {
-                ContainerStartError::Unavailable {
-                    image_tag,
-                    source,
-                    container_name,
-                    cleanup_error,
-                } if !self.containers.is_empty() => ContainerStartError::Fixture {
-                    image_tag,
-                    source,
-                    container_name,
-                    cleanup_error,
-                },
-                error => error,
-            })?;
+        let network = self.network.as_ref().ok_or("missing Sentinel Docker network")?;
+        let container = start_sentinel_peer(network, command, mounts).map_err(|error| match error {
+            ContainerStartError::Unavailable {
+                image_tag,
+                source,
+                container_name,
+                cleanup_error,
+            } if !self.containers.is_empty() => ContainerStartError::Fixture {
+                image_tag,
+                source,
+                container_name,
+                cleanup_error,
+            },
+            error => error,
+        })?;
         self.containers.push(container);
         Ok(())
     }
@@ -179,6 +180,7 @@ impl SentinelServer {
     fn start_local() -> Result<Self, Box<dyn Error>> {
         let mut server = Self {
             containers: Vec::new(),
+            network: None,
             children: Vec::new(),
             directories: Vec::new(),
             sentinel_ports: Vec::new(),
@@ -521,6 +523,7 @@ impl Drop for SentinelServer {
     fn drop(&mut self) {
         // Remove peers before their mounted temporary directories disappear.
         self.containers.clear();
+        drop(self.network.take());
         for child in &mut self.children {
             let _ = child.kill();
             let _ = child.wait();

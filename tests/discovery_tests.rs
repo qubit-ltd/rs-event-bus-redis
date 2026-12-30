@@ -175,6 +175,7 @@ fn test_async_registry_discovers_and_creates_redis_provider() -> Result<(), Box<
 
 #[test]
 #[cfg(feature = "sync")]
+#[cfg(target_os = "linux")]
 fn test_business_consumer_binary_links_provider_without_provider_type_imports() -> Result<(), Box<dyn Error>> {
     let server = RedisServer::start()?;
     support::fixture_consumer::run("business_consumer", server.url(), false)

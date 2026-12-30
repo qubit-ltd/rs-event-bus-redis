@@ -79,6 +79,7 @@ impl SetupEndpoint {
             while !shared_stop.load_seq_cst() {
                 match listener.accept() {
                     Ok((socket, _)) => {
+                        socket.set_nonblocking(false).expect("set blocking fixture stream");
                         socket
                             .set_read_timeout(Some(Duration::from_secs(3)))
                             .expect("finite fixture read wait");

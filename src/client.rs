@@ -784,6 +784,7 @@ mod tests {
                 while !thread_stop.load_seq_cst() {
                     match listener.accept() {
                         Ok((stream, _)) => {
+                            stream.set_nonblocking(false).expect("set blocking fixture stream");
                             thread_accepted.seq_cst().fetch_inc();
                             stream
                                 .set_read_timeout(Some(Duration::from_secs(3)))

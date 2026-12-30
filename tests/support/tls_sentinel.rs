@@ -39,11 +39,13 @@ use testcontainers::core::Mount;
 
 use super::testcontainers_support::ContainerStartError;
 use super::testcontainers_support::RedisContainer;
-use super::testcontainers_support::start_redis_container;
+use super::testcontainers_support::start_sentinel_network;
+use super::testcontainers_support::start_sentinel_peer;
 
 /// Owns a TLS Redis pair and three Sentinel nodes using one transport mode.
 pub struct TlsSentinel {
     containers: Vec<RedisContainer>,
+    network: Option<RedisContainer>,
     children: Vec<Child>,
     directories: Vec<TempDir>,
     sentinel_ports: Vec<u16>,
@@ -89,10 +91,10 @@ impl TlsSentinel {
         let certs = context(TempDir::new(), "create TLS certificate directory")?;
         context(generate_certificates(certs.path()), "generate TLS certificates")?;
         context(make_readable(certs.path()), "make TLS certificates readable")?;
-        let master_port = context(free_port(), "allocate TLS master port")?;
-        let replica_port = context(free_port(), "allocate TLS replica port")?;
+        let (network, [master_port, replica_port, first, second, third]) = start_sentinel_network()?;
         let mut fixture = Self {
             containers: Vec::new(),
+            network: Some(network),
             children: Vec::new(),
             directories: vec![certs],
             sentinel_ports: Vec::new(),
@@ -117,7 +119,7 @@ impl TlsSentinel {
                 "--tls-port",
                 &master_port.to_string(),
                 "--bind",
-                "127.0.0.1",
+                "0.0.0.0",
                 "--tls-cert-file",
                 "/tls/server.crt",
                 "--tls-key-file",
@@ -141,7 +143,7 @@ impl TlsSentinel {
                 "--tls-port",
                 &replica_port.to_string(),
                 "--bind",
-                "127.0.0.1",
+                "0.0.0.0",
                 "--tls-cert-file",
                 "/tls/server.crt",
                 "--tls-key-file",
@@ -159,12 +161,11 @@ impl TlsSentinel {
             std::slice::from_ref(&tls_mount),
         )?;
 
-        for _ in 0..3 {
-            let port = context(free_port(), "allocate Sentinel port")?;
+        for port in [first, second, third] {
             let directory = context(TempDir::new(), "create Sentinel configuration directory")?;
             let (plain_port, tls_port) = if sentinel_tls { (0, port) } else { (port, 0) };
             let config = format!(
-                "port {plain_port}\ntls-port {tls_port}\nbind 127.0.0.1\ndir /data\ntls-cert-file /tls/server.crt\ntls-key-file /tls/server.key\ntls-ca-cert-file /tls/ca.crt\ntls-auth-clients no\ntls-replication yes\nsentinel resolve-hostnames yes\nsentinel announce-hostnames yes\nsentinel monitor qeventbus 127.0.0.1 {master_port} 2\nsentinel down-after-milliseconds qeventbus 1500\nsentinel failover-timeout qeventbus 10000\nsentinel parallel-syncs qeventbus 1\nsentinel announce-ip 127.0.0.1\n"
+                "port {plain_port}\ntls-port {tls_port}\nbind 0.0.0.0\ndir /data\ntls-cert-file /tls/server.crt\ntls-key-file /tls/server.key\ntls-ca-cert-file /tls/ca.crt\ntls-auth-clients no\ntls-replication yes\nsentinel resolve-hostnames yes\nsentinel announce-hostnames yes\nsentinel monitor qeventbus 127.0.0.1 {master_port} 2\nsentinel down-after-milliseconds qeventbus 1500\nsentinel failover-timeout qeventbus 10000\nsentinel parallel-syncs qeventbus 1\nsentinel announce-ip 127.0.0.1\n"
             );
             context(
                 fs::write(directory.path().join("sentinel.conf"), config),
@@ -193,19 +194,19 @@ impl TlsSentinel {
         Ok(fixture)
     }
 
-    /// Starts one host-network peer; only an unavailable first peer allows
+    /// Starts one Docker peer. Only an unavailable first peer allows
     /// the caller to select the local backend.
     fn start_container<const N: usize>(&mut self, command: [&str; N], mounts: &[Mount]) -> Result<(), Box<dyn Error>> {
-        let container =
-            start_redis_container("7-alpine", command, mounts, Some("host")).map_err(|error| -> Box<dyn Error> {
-                if self.containers.is_empty() {
-                    Box::new(error)
-                } else {
-                    // Keep the source while preventing a later peer's backend
-                    // error from selecting fallback after the topology exists.
-                    Box::new(std::io::Error::other(error))
-                }
-            })?;
+        let network = self.network.as_ref().ok_or("missing TLS Sentinel Docker network")?;
+        let container = start_sentinel_peer(network, command, mounts).map_err(|error| -> Box<dyn Error> {
+            if self.containers.is_empty() {
+                Box::new(error)
+            } else {
+                // Keep the source while preventing a later peer's backend
+                // error from selecting fallback after the topology exists.
+                Box::new(std::io::Error::other(error))
+            }
+        })?;
         self.containers.push(container);
         Ok(())
     }
@@ -219,6 +220,7 @@ impl TlsSentinel {
         let cert_path = certs.path().to_string_lossy().into_owned();
         let mut fixture = Self {
             containers: Vec::new(),
+            network: None,
             children: Vec::new(),
             directories: vec![certs],
             sentinel_ports: Vec::new(),
@@ -472,7 +474,7 @@ impl TlsSentinel {
     }
 
     fn tls_connection(&self, port: u16) -> Result<redis::Connection, Box<dyn Error>> {
-        let _ = rustls::crypto::ring::default_provider().install_default();
+        let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
         let client = context(
             Client::build_with_tls(
                 format!("rediss://localhost:{port}/"),
@@ -670,6 +672,7 @@ impl Drop for TlsSentinelConnectionCounter {
 }
 
 fn relay_tls(client: TcpStream, server: TcpStream) {
+    client.set_nonblocking(false).expect("set blocking TLS relay stream");
     let (Ok(mut client_reader), Ok(mut server_reader)) = (client.try_clone(), server.try_clone()) else {
         return;
     };
@@ -687,6 +690,7 @@ impl Drop for TlsSentinel {
     fn drop(&mut self) {
         // Release every container before its mounted directories disappear.
         self.containers.clear();
+        drop(self.network.take());
         for child in &mut self.children {
             let _ = child.kill();
             let _ = child.wait();
@@ -716,7 +720,7 @@ fn query_master_port(port: u16, tls: bool, ca_path: &str) -> Result<u16, Box<dyn
 }
 
 fn tls_client(port: u16, ca_path: &str) -> Result<Client, Box<dyn Error>> {
-    let _ = rustls::crypto::ring::default_provider().install_default();
+    let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
     Ok(Client::build_with_tls(
         format!("rediss://localhost:{port}/"),
         TlsCertificates::new().root_cert(fs::read(ca_path)?),

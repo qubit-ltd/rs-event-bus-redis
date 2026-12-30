@@ -275,6 +275,7 @@ fn forward(
     drop_before_settlement: Arc<AtomicBool>,
     requests: Arc<RequestLog>,
 ) {
+    client.set_nonblocking(false).expect("set blocking proxy stream");
     let Ok(server) = TcpStream::connect(upstream) else {
         return;
     };

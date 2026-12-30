@@ -166,6 +166,8 @@ impl ScriptedRedis {
                             let _ = stream.shutdown(Shutdown::Both);
                             continue;
                         }
+                        // macOS inherits nonblocking mode from the listener.
+                        stream.set_nonblocking(false).expect("set blocking fixture stream");
                         stream
                             .set_read_timeout(Some(Duration::from_secs(3)))
                             .expect("set read timeout");

@@ -635,17 +635,7 @@ fn shutdown_local_process(child: &mut Child, url: &str) -> Result<(), Box<dyn Er
 
 #[cfg(test)]
 mod tests {
-    use std::net::TcpListener;
-    use std::process::Command;
-    use std::process::Stdio;
-    use std::time::Duration;
-
-    use super::RedisBackend;
-    use super::RedisServer;
-    use super::VersionRequirement;
     use super::is_port_allocation_conflict;
-    use super::start_local_process;
-    use super::wait_until_ready;
 
     #[test]
     fn test_port_allocation_conflict_is_retryable() {
@@ -658,10 +648,24 @@ mod tests {
     fn test_other_container_failures_are_not_port_allocation_conflicts() {
         assert!(!is_port_allocation_conflict("Unable to find image redis:latest"));
     }
+}
 
-    #[cfg(unix)]
-    #[test]
-    fn test_local_fallback_diagnostic_preserves_requested_image_tag() {
+/// Fixture self-checks that spawn children and belong in a dedicated test
+/// binary.
+#[cfg(all(test, unix))]
+pub(crate) mod local_process_checks {
+    use std::net::TcpListener;
+    use std::process::Command;
+    use std::process::Stdio;
+    use std::time::Duration;
+
+    use super::RedisBackend;
+    use super::RedisServer;
+    use super::VersionRequirement;
+    use super::start_local_process;
+    use super::wait_until_ready;
+
+    pub(crate) fn check_fallback_diagnostic_preserves_requested_image_tag() {
         if Command::new("redis-server").arg("--version").output().is_err() {
             return;
         }
@@ -679,9 +683,7 @@ mod tests {
         );
     }
 
-    #[cfg(unix)]
-    #[test]
-    fn test_local_fixture_version_failure_reaps_owned_process() -> Result<(), Box<dyn std::error::Error>> {
+    pub(crate) fn check_version_failure_reaps_owned_process() -> Result<(), Box<dyn std::error::Error>> {
         if Command::new("redis-server").arg("--version").output().is_err() {
             return Ok(());
         }
@@ -716,9 +718,7 @@ mod tests {
         Ok(())
     }
 
-    #[cfg(unix)]
-    #[test]
-    fn test_local_fixture_does_not_claim_another_process_on_occupied_port() -> Result<(), Box<dyn std::error::Error>> {
+    pub(crate) fn check_does_not_claim_another_process_on_occupied_port() -> Result<(), Box<dyn std::error::Error>> {
         if Command::new("redis-server").arg("--version").output().is_err() {
             return Ok(());
         }

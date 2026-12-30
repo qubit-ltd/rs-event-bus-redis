@@ -10,6 +10,8 @@
 use std::collections::HashMap;
 use std::error::Error;
 use std::fmt;
+use std::net::TcpListener;
+use std::time::Duration;
 use std::time::SystemTime;
 use std::time::UNIX_EPOCH;
 
@@ -99,15 +101,14 @@ pub(crate) fn redis_container_request(
     image_tag: &str,
     command: impl IntoIterator<Item = impl Into<String>>,
 ) -> ContainerRequest<GenericImage> {
-    container_request(image_tag, command, false)
+    container_request(image_tag, command, true)
 }
 
-/// Builds Redis or Sentinel readiness, exposing a port only outside host
-/// networking.
+/// Builds Redis or Sentinel readiness with optional standalone port exposure.
 fn container_request(
     image_tag: &str,
     command: impl IntoIterator<Item = impl Into<String>>,
-    host_network: bool,
+    expose_redis_port: bool,
 ) -> ContainerRequest<GenericImage> {
     let command: Vec<String> = command.into_iter().map(Into::into).collect();
     let ready_message = if command.iter().any(|argument| argument == "--sentinel") {
@@ -116,10 +117,10 @@ fn container_request(
         "Ready to accept connections"
     };
     let mut image = GenericImage::new("redis", image_tag).with_wait_for(WaitFor::message_on_stdout(ready_message));
-    if !host_network {
+    if expose_redis_port {
         image = image.with_exposed_port(6379.tcp());
     }
-    image.with_cmd(command)
+    image.with_cmd(command).with_startup_timeout(Duration::from_secs(120))
 }
 
 /// Starts Redis with the requested mounts and optional Docker network.
@@ -143,6 +144,66 @@ pub(crate) fn start_redis_container_with_host_port(
     start_container(image_tag, command, mounts, network, Some(host_port))
 }
 
+/// Publishes all five Sentinel topology ports from a single bridge namespace.
+/// The owner stays alive when the original Redis master is stopped.
+pub(crate) fn start_sentinel_network() -> Result<(RedisContainer, [u16; 5]), Box<dyn Error>> {
+    let listeners = (0..5)
+        .map(|_| TcpListener::bind("127.0.0.1:0"))
+        .collect::<Result<Vec<_>, _>>()?;
+    let mut ports = [0; 5];
+    for (port, listener) in ports.iter_mut().zip(&listeners) {
+        *port = listener.local_addr()?.port();
+    }
+
+    let mut request = GenericImage::new("redis", "7-alpine")
+        .with_cmd(["sleep", "infinity"])
+        .with_network(unique_container_name());
+    for port in ports {
+        request = request.with_mapped_port(port, port.tcp());
+    }
+    request = request.with_host_config_modifier(move |config| {
+        config.publish_all_ports = Some(false);
+        config.port_bindings = Some(
+            ports
+                .into_iter()
+                .map(|port| loopback_port_binding(port, port))
+                .collect(),
+        );
+    });
+    // Keep all reservations until Docker is ready to take over the ports.
+    drop(listeners);
+    Ok((start_request("7-alpine", request)?, ports))
+}
+
+/// Starts a Redis or Sentinel peer in the topology owner's network namespace.
+pub(crate) fn start_sentinel_peer(
+    network: &RedisContainer,
+    command: impl IntoIterator<Item = impl Into<String>>,
+    mounts: &[Mount],
+) -> Result<RedisContainer, ContainerStartError> {
+    let mut request = container_request("7-alpine", command, false);
+    for mount in mounts {
+        request = request.with_mount(mount.clone());
+    }
+    let network_mode = format!("container:{}", network.id());
+    let request = request.with_host_config_modifier(move |config| {
+        config.network_mode = Some(network_mode.clone());
+        config.publish_all_ports = Some(false);
+        config.port_bindings = None;
+    });
+    start_request("7-alpine", request)
+}
+
+fn loopback_port_binding(container_port: u16, host_port: u16) -> (String, Option<Vec<PortBinding>>) {
+    (
+        format!("{container_port}/tcp"),
+        Some(vec![PortBinding {
+            host_ip: Some("127.0.0.1".to_owned()),
+            host_port: Some(host_port.to_string()),
+        }]),
+    )
+}
+
 fn start_container(
     image_tag: &str,
     command: impl IntoIterator<Item = impl Into<String>>,
@@ -152,7 +213,7 @@ fn start_container(
 ) -> Result<RedisContainer, ContainerStartError> {
     let host_network = network == Some("host");
     let mut request = if host_network {
-        container_request(image_tag, command, true)
+        container_request(image_tag, command, false)
     } else {
         redis_container_request(image_tag, command)
     };
@@ -175,15 +236,16 @@ fn start_container(
         }
         request = request.with_host_config_modifier(move |host_config| {
             host_config.publish_all_ports = Some(false);
-            host_config.port_bindings = Some(HashMap::from([(
-                "6379/tcp".to_owned(),
-                Some(vec![PortBinding {
-                    host_ip: Some("127.0.0.1".to_owned()),
-                    host_port: Some(mapped_port.to_string()),
-                }]),
-            )]));
+            host_config.port_bindings = Some(HashMap::from([loopback_port_binding(6379, mapped_port)]));
         });
     }
+    start_request(image_tag, request)
+}
+
+fn start_request(
+    image_tag: &str,
+    request: ContainerRequest<GenericImage>,
+) -> Result<RedisContainer, ContainerStartError> {
     let container_name = unique_container_name();
     request.with_container_name(&container_name).start().map_err(|source| {
         // StartContainer can fail after Docker creates a container but before

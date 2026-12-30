@@ -71,6 +71,7 @@ impl BlackholeRedis {
             while !thread_stop.load_seq_cst() {
                 match listener.accept() {
                     Ok((stream, _)) => {
+                        stream.set_nonblocking(false).expect("set blocking fixture stream");
                         stream
                             .set_read_timeout(Some(Duration::from_secs(3)))
                             .expect("fixture read timeout");

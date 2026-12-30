@@ -573,6 +573,7 @@ fn forward_connection(
     upstream: &str,
     gate: Arc<(Mutex<GateState>, Condvar)>,
 ) -> std::io::Result<()> {
+    client.set_nonblocking(false)?;
     let server = TcpStream::connect(upstream)?;
     let mut request_reader = BufReader::new(client.try_clone()?);
     let mut request_writer = server.try_clone()?;

@@ -258,6 +258,7 @@ fn test_publish_content_validation_rejects_invalid_rows() {
 }
 
 #[test]
+#[cfg(target_os = "linux")]
 fn test_publish_content_observer_paginates_plaintext_and_tls() -> Result<(), Box<dyn std::error::Error>> {
     use qubit_event_bus_redis::naming::stream_key;
     use qubit_event_bus_redis::wire::WireFields;
