@@ -93,20 +93,20 @@ class RegistryConsumerExecutionTests(unittest.TestCase):
         result, calls = self.run_script()
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("registry consumer checks passed", result.stdout)
-        self.assertIn("+1.94.0 generate-lockfile", calls)
-        self.assertIn("+1.94.0 check --locked --no-default-features --features sync,discovery", calls)
-        self.assertIn("+1.94.0 check --locked --no-default-features --features async,discovery", calls)
-        self.assertIn("+1.94.0 check --locked", calls)
-        self.assertIn("+1.94.0 metadata --format-version 1 --locked", calls)
-        self.assertIn("+1.94.0 run --locked --no-default-features --features sync,discovery", calls)
-        self.assertIn("+1.94.0 run --locked --no-default-features --features async,discovery", calls)
-        self.assertIn("+1.94.0 run --locked", calls)
+        self.assertIn("+1.100.1 generate-lockfile", calls)
+        self.assertIn("+1.100.1 check --locked --no-default-features --features sync,discovery", calls)
+        self.assertIn("+1.100.1 check --locked --no-default-features --features async,discovery", calls)
+        self.assertIn("+1.100.1 check --locked", calls)
+        self.assertIn("+1.100.1 metadata --format-version 1 --locked", calls)
+        self.assertIn("+1.100.1 run --locked --no-default-features --features sync,discovery", calls)
+        self.assertIn("+1.100.1 run --locked --no-default-features --features async,discovery", calls)
+        self.assertIn("+1.100.1 run --locked", calls)
 
     def test_each_run_stage_failure_propagates_without_success_message(self):
         stages = (
-            ("+1.94.0 run --locked --no-default-features --features sync,discovery", "run-sync,discovery"),
-            ("+1.94.0 run --locked --no-default-features --features async,discovery", "run-async,discovery"),
-            ("+1.94.0 run --locked", "run-default-features"),
+            ("+1.100.1 run --locked --no-default-features --features sync,discovery", "run-sync,discovery"),
+            ("+1.100.1 run --locked --no-default-features --features async,discovery", "run-async,discovery"),
+            ("+1.100.1 run --locked", "run-default-features"),
         )
         for command, stage in stages:
             with self.subTest(stage=stage):

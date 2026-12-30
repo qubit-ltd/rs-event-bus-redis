@@ -86,7 +86,14 @@ class RegistryConsumerTargetTests(unittest.TestCase):
         self.assertEqual(raised.exception.code, 2)
 
     def test_rejects_invalid_stability_or_precision(self):
-        for version in ("0.7", "=0.7.0", "0.7.0-rc.1", "v0.7.0"):
+        provider_version = VERSIONS["provider"]
+        major, minor, _patch = provider_version.split(".")
+        for version in (
+            f"{major}.{minor}",
+            f"={provider_version}",
+            f"{provider_version}-rc.1",
+            f"v{provider_version}",
+        ):
             with self.subTest(version=version), self.assertRaises(TARGET.TargetError):
                 TARGET.parse_version(version, "provider")
 

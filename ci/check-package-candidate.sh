@@ -33,7 +33,7 @@ export CARGO_TARGET_DIR="$tmp_dir/cargo-target"
 export CARGO_HOME="$tmp_dir/cargo-home"
 mkdir -p "$CARGO_HOME"
 cd "$tmp_dir"
-run package cargo +1.94.0 package --no-verify --allow-dirty --manifest-path "$repo_root/Cargo.toml"
+run package cargo +1.100.1 package --no-verify --allow-dirty --manifest-path "$repo_root/Cargo.toml"
 crate_file=$(find "$CARGO_TARGET_DIR/package" -maxdepth 1 -type f -name '*.crate' -print -quit)
 [[ -n "$crate_file" ]] || { echo 'cargo package produced no .crate archive' >&2; exit 1; }
 printf 'archive=%s\n' "$(basename "$crate_file")" | tee "$log_dir/archive-identity.txt"
@@ -70,13 +70,13 @@ if find "$repo_root/.cargo" -maxdepth 1 -type f -name 'config*' -print -quit 2>/
   exit 1
 fi
 cd "$crate_root"
-run check-no-default cargo +1.94.0 check --lib --no-default-features
-run check-sync-discovery cargo +1.94.0 check --lib --no-default-features --features sync,discovery --locked
-run check-async-discovery cargo +1.94.0 check --lib --no-default-features --features async,discovery --locked
-run check-default cargo +1.94.0 check --lib --locked
+run check-no-default cargo +1.100.1 check --lib --no-default-features
+run check-sync-discovery cargo +1.100.1 check --lib --no-default-features --features sync,discovery --locked
+run check-async-discovery cargo +1.100.1 check --lib --no-default-features --features async,discovery --locked
+run check-default cargo +1.100.1 check --lib --locked
 phase=metadata
 printf 'FIRST_CHECK phase=%s\n' "$phase"
-cargo +1.94.0 metadata --format-version 1 --locked >"$log_dir/metadata.log" 2>"$log_dir/metadata.stderr" || {
+cargo +1.100.1 metadata --format-version 1 --locked >"$log_dir/metadata.log" 2>"$log_dir/metadata.stderr" || {
   cat "$log_dir/metadata.stderr" >&2
   exit 1
 }

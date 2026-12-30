@@ -88,7 +88,7 @@ def prepare(args) -> None:
             dependency["version"] = f"={versions[role]}"
         elif not isinstance(dependency, str):
             raise TargetError(f"fixture dependencies.{package}: expected a dependency string or table")
-    # Only these version fields are rewritten; preserve the fixture's features and source.
+    # Preserve the fixture's feature settings while replacing local sources.
     lines = manifest_path.read_text().splitlines()
     replacements = {package: f'version = "={versions[role]}"' for role, package in PACKAGES.items()}
     in_dependencies = False
@@ -101,9 +101,11 @@ def prepare(args) -> None:
             if key_match and key_match.group(1) in replacements:
                 package = key_match.group(1)
                 if "{" in line:
-                    line = re.sub(r'version\s*=\s*"[^"]+"', replacements[package], line, count=1)
-                    line = re.sub(r',\s*path\s*=\s*"[^"]+"', "", line)
-                    line = re.sub(r'path\s*=\s*"[^"]+"\s*,\s*', "", line)
+                    line, version_count = re.subn(r'version\s*=\s*"[^"]+"', replacements[package], line, count=1)
+                    if version_count == 0:
+                        line = line.replace("{", f"{{ {replacements[package]},", 1)
+                    line = re.sub(r',\s*(?:path|git)\s*=\s*"[^"]+"', "", line)
+                    line = re.sub(r'(?:path|git)\s*=\s*"[^"]+"\s*,\s*', "", line)
                 else:
                     line = f'{package} = "={versions[next(role for role, name in PACKAGES.items() if name == package)]}"'
         rewritten.append(line)
