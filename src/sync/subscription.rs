@@ -135,6 +135,19 @@ fn lock_state<'a, T>(
         .map_err(|_| spi_error(operation, Some(topic), RedisProviderError::Operation(kind)))
 }
 
+/// Sets the read and write timeout for a synchronous receive connection.
+/// # Parameters
+/// - `connection`: Socket dedicated to this receiver.
+/// - `topic`: Topic used to classify a receive failure.
+/// - `timeout`: Timeout applied to each socket operation.
+/// # Errors
+/// Returns a classified receive error if either socket setting fails.
+fn set_receive_timeout(connection: &PooledConnection, topic: &TopicAddress, timeout: Duration) -> Result<(), SpiError> {
+    let classify = |error| classified_spi_error("receive", Some(topic), &error);
+    connection.set_read_timeout(Some(timeout)).map_err(classify)?;
+    connection.set_write_timeout(Some(timeout)).map_err(classify)
+}
+
 impl EventSubscriptionSpi for Subscription {
     /// Recovers pending work without redelivering locally active entries.
     ///
@@ -231,13 +244,7 @@ impl EventSubscriptionSpi for Subscription {
                 {
                     return Ok(outcome);
                 }
-                let short_timeout = self.client.command_timeout();
-                connection
-                    .set_read_timeout(Some(short_timeout))
-                    .map_err(|error| classified_spi_error("receive", Some(&self.topic), &error))?;
-                connection
-                    .set_write_timeout(Some(short_timeout))
-                    .map_err(|error| classified_spi_error("receive", Some(&self.topic), &error))?;
+                set_receive_timeout(&connection, &self.topic, self.client.command_timeout())?;
                 match driver.next_action(Instant::now()) {
                     ReceiveAction::Claim => {
                         lock_state(&self.recovery, &self.topic, "receive", "recovery lock")?.begin_recovery();
@@ -362,12 +369,7 @@ impl EventSubscriptionSpi for Subscription {
                             .client
                             .response_timeout(block_ms.map(|ms| ms.clamp(1, 1_000)))
                             .map_err(|error| spi_error("receive", Some(&self.topic), error))?;
-                        connection
-                            .set_read_timeout(Some(response_timeout))
-                            .map_err(|error| classified_spi_error("receive", Some(&self.topic), &error))?;
-                        connection
-                            .set_write_timeout(Some(response_timeout))
-                            .map_err(|error| classified_spi_error("receive", Some(&self.topic), &error))?;
+                        set_receive_timeout(&connection, &self.topic, response_timeout)?;
                         let raw_reply: Value =
                             read_group_command(&self.group, &self.consumer, &self.key, ">", block_ms)
                                 .query_receive(&mut connection)
@@ -622,13 +624,7 @@ fn read_entry(
     match decode_entry(subscription, entry) {
         Ok(message) => {
             let provider_attempt = if recovered {
-                let timeout = subscription.client.command_timeout();
-                connection
-                    .set_read_timeout(Some(timeout))
-                    .map_err(|error| classified_spi_error("receive", Some(&subscription.topic), &error))?;
-                connection
-                    .set_write_timeout(Some(timeout))
-                    .map_err(|error| classified_spi_error("receive", Some(&subscription.topic), &error))?;
+                set_receive_timeout(connection, &subscription.topic, subscription.client.command_timeout())?;
                 let pending: Result<Value, _> = cmd("XPENDING")
                     .arg(&subscription.key)
                     .arg(&subscription.group)
@@ -682,13 +678,7 @@ fn read_entry(
                     .reset_pending_scan();
                 return Ok(Some(ReceiveOutcome::TimedOut));
             }
-            let timeout = subscription.client.command_timeout();
-            connection
-                .set_read_timeout(Some(timeout))
-                .map_err(|error| classified_spi_error("receive", Some(&subscription.topic), &error))?;
-            connection
-                .set_write_timeout(Some(timeout))
-                .map_err(|error| classified_spi_error("receive", Some(&subscription.topic), &error))?;
+            set_receive_timeout(connection, &subscription.topic, subscription.client.command_timeout())?;
             let outcome = quarantine(
                 connection,
                 &subscription.key,

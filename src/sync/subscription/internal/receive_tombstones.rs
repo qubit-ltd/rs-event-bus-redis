@@ -16,10 +16,10 @@ use redis::cmd;
 use super::Subscription;
 use super::lock_state;
 use super::receive_command::ReceiveCommand;
+use super::set_receive_timeout;
 use crate::client::PooledConnection;
 use crate::diagnostics::RedisDiagnosticCounter;
 use crate::error::RedisProviderError;
-use crate::error::from_redis_error as classified_spi_error;
 use crate::internal::PoisonOutcome;
 use crate::internal::PoisonReason;
 use crate::internal::ReceiveDriver;
@@ -119,13 +119,7 @@ pub(super) fn scan(
                 scan_complete = false;
                 break;
             }
-            let timeout = subscription.client.command_timeout();
-            connection
-                .set_read_timeout(Some(timeout))
-                .map_err(|error| classified_spi_error("receive", Some(&subscription.topic), &error))?;
-            connection
-                .set_write_timeout(Some(timeout))
-                .map_err(|error| classified_spi_error("receive", Some(&subscription.topic), &error))?;
+            set_receive_timeout(connection, &subscription.topic, subscription.client.command_timeout())?;
             match quarantine(
                 connection,
                 &subscription.key,
