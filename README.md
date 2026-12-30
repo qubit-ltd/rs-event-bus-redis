@@ -3,7 +3,7 @@
 [![Rust CI](https://github.com/qubit-ltd/rs-event-bus-redis/actions/workflows/ci.yml/badge.svg)](https://github.com/qubit-ltd/rs-event-bus-redis/actions/workflows/ci.yml)
 [![Coverage](https://img.shields.io/endpoint?url=https://qubit-ltd.github.io/rs-event-bus-redis/coverage-badge.json)](https://qubit-ltd.github.io/rs-event-bus-redis/coverage/)
 [![Crates.io](https://img.shields.io/crates/v/qubit-event-bus-redis.svg?color=blue)](https://crates.io/crates/qubit-event-bus-redis)
-[![Rust](https://img.shields.io/badge/rust-1.94+-blue.svg?logo=rust)](https://www.rust-lang.org)
+[![Rust](https://img.shields.io/badge/rust-1.100.1+-blue.svg?logo=rust)](https://www.rust-lang.org)
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
 [![中文文档](https://img.shields.io/badge/文档-中文版-blue.svg)](README.zh_CN.md)
 
@@ -11,22 +11,17 @@
 
 ## Installation
 
-The example below shows local source integration using sibling path
-dependencies. The current published-install status is summarized in the
+The example below uses a local checkout of the Redis provider and its
+published facade and SPI dependencies. The current published-install status is summarized in the
 [installation and validation status](doc/design.md#installation-and-validation-status).
 
 <!-- current-source-dependencies -->
 ```toml
 [dependencies]
-qubit-event-bus = { version = "^0.21", path = "../rs-event-bus", features = ["discovery"] }
-qubit-event-bus-redis = { version = "0.7.4", path = "../rs-event-bus-redis" }
-qubit-spi = "^0.14"
-
-[patch.crates-io]
-qubit-event-bus = { path = "../rs-event-bus" }
+qubit-event-bus = { version = "0.21.5", features = ["discovery"] }
+qubit-event-bus-redis = { version = "^0.8", path = "../rs-event-bus-redis" }
+qubit-spi = "0.15.0"
 ```
-
-Put the patch in the application workspace root manifest. The provider's registry core dependency is not replaced by the application's direct path dependency; adjust both dependency paths and the patch path to the same core checkout if your application lives elsewhere.
 
 The current Cargo manifest imports Redis as `redis`, uses package `qubit-redis` at exact version `=2.0.0-rc.2`, and resolves it from the registry.
 
@@ -201,6 +196,8 @@ TLS uses `rediss://` for Redis itself. Sentinel TLS has a separate `redis.sentin
 - [简体中文 README](README.zh_CN.md)
 
 ## Testing
+
+Run the full CI suite on Linux with Docker. The fixture runner uses Linux process groups. The Redis Sentinel fixtures use a Docker bridge network and publish their ports on loopback.
 
 ```bash
 # Run tests with the default feature set

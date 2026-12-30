@@ -2,7 +2,7 @@
 
 [简体中文](design.zh_CN.md) · [User guide](user_guide.md) · [README](../README.md)
 
-This document describes the unreleased working tree whose Cargo version is `0.7.0`. It records the implemented contracts and their limitations; test and benchmark reports carry the separate evidence for acceptance. No new release or measured performance result is implied.
+This document describes the working tree whose Cargo package requirement is `^0.8`. It records the implemented contracts and their limitations; test and benchmark reports carry the separate evidence for acceptance. No release or measured performance result is implied.
 
 ## Boundaries and responsibilities
 
@@ -125,7 +125,7 @@ Recovery commands can update PEL metadata before the provider filters an ID that
 
 ## Installation and validation status
 
-- **Local source integration:** The sibling path dependency and core patch example above documents source-checkout integration for provider `0.7.0`, core `0.21`, and SPI `0.14`. It does not test registry installation.
+- **Local source integration:** The sibling path dependency and core patch example above documents source-checkout integration for provider `^0.8`, core `0.21`, and SPI `0.14`. It does not test registry installation.
 - **Source package candidate:** On 2026-11-06, `bash ci/check-package-candidate.sh` passed archive extraction, manifest validation, no-default-features/sync-discovery/async-discovery/default checks, and metadata validation. This validates the source candidate's package and dependency graph, not a published package or runtime behavior. See the [2026-11-06 implementation evidence](implementation-evidence-20261106T032751350Z-1e227263.md).
 - **Published release installation:** No formal published-install acceptance result has been established for the current version. This states the available evidence, not whether the version is currently present in a registry.
 
@@ -137,7 +137,7 @@ Accepted XADD does not prove fsync, replica durability or business completion. W
 
 Task notification consumers deduplicate by TaskId and highest `state_version`, reject older versions and consult task service state. Failed notifications do not roll back committed task/business state. The Redis provider does not supply transactional outbox semantics; the typed SQLite task service has an optional outbox integration for its own task lifecycle transitions.
 
-This unreleased change adds finite timeout/resource/byte defaults, new public error variants and unknown-outcome rules. Review limits before deployment, adjust idle/concurrency together, stop blindly retrying unknown publish, and preserve unknown ACK intent. Wire v1 is retained. The Cargo version is `0.7.0`; publication and a release tag are separate operations.
+This change adds finite timeout/resource/byte defaults, new public error variants and unknown-outcome rules. Review limits before deployment, adjust idle/concurrency together, stop blindly retrying unknown publish, and preserve unknown ACK intent. Wire v1 is retained. The Cargo package requirement is `^0.8`.
 
 ## Acceptance evidence
 

@@ -2,7 +2,7 @@
 
 [English](design.md) · [用户指南](user_guide.zh_CN.md) · [README](../README.zh_CN.md)
 
-本文记录当前未发布工作树的实现合同及边界，Cargo 版本为 `0.7.0`。测试与基准报告另行提供验收证据；本文不表示已经发布新版本，也不宣称未经测量的性能结果。
+本文记录当前工作树的实现合同及边界，Cargo 包版本约束为 `^0.8`。测试与基准报告另行提供验收证据；本文不表示已经发布新版本，也不宣称未经测量的性能结果。
 
 ## 职责与支持范围
 
@@ -113,7 +113,7 @@ Accept/Reject 确认 Redis PEL，Retry 只释放本地占用并保留 PEL。`XRE
 
 ## 安装与验证状态
 
-- **本地源码集成：** 上文的 sibling path dependency 与 core patch 示例说明如何集成 provider `0.7.0`、core `0.21` 和 SPI `0.14` 的源码 checkout；它不验证 registry 安装。
+- **本地源码集成：** 上文的 sibling path dependency 与 core patch 示例说明如何集成 provider `^0.8`、core `0.21` 和 SPI `0.14` 的源码 checkout；它不验证 registry 安装。
 - **源码候选包：** 2026-11-06 执行 `bash ci/check-package-candidate.sh` 后，归档提取、清单校验、no-default-features/sync-discovery/async-discovery/default 检查及 metadata 校验均通过。这验证了源码候选包及其依赖图，不代表已发布包或运行时行为。详见[2026-11-06 实施证据](implementation-evidence-20261106T032751350Z-1e227263.md)。
 - **正式发布安装：** 当前版本尚无正式发布安装验收结论。这描述现有证据范围，不表示该版本当前一定存在或不存在于 registry。
 
@@ -125,7 +125,7 @@ XADD Accepted 不证明 fsync、副本持久化或业务完成。新 observer �
 
 任务通知 consumer 按 TaskId 和最高 `state_version` 去重，拒绝旧版本，并查询任务服务的权威状态。通知失败不回滚已提交的任务或业务状态。Redis provider 本身不提供事务性 outbox；typed SQLite task service 为自身的任务生命周期转换提供可选 outbox 集成。
 
-当前未发布变更引入有限超时、资源/字节默认值、新公开错误变体和未知结果规则。部署前检查限额，同时调整 idle/concurrency，停止盲目重试未知 publish，并保留未知 ACK 原意图；wire v1 不变。Cargo 版本为 `0.7.0`；发布和创建标签属于另外的操作。
+当前变更引入有限超时、资源/字节默认值、新公开错误变体和未知结果规则。部署前检查限额，同时调整 idle/concurrency，停止盲目重试未知 publish，并保留未知 ACK 原意图；wire v1 不变。Cargo 包版本约束为 `^0.8`。
 
 ## 验收证据
 

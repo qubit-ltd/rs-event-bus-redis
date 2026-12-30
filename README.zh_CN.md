@@ -3,7 +3,7 @@
 [![Rust CI](https://github.com/qubit-ltd/rs-event-bus-redis/actions/workflows/ci.yml/badge.svg)](https://github.com/qubit-ltd/rs-event-bus-redis/actions/workflows/ci.yml)
 [![Coverage](https://img.shields.io/endpoint?url=https://qubit-ltd.github.io/rs-event-bus-redis/coverage-badge.json)](https://qubit-ltd.github.io/rs-event-bus-redis/coverage/)
 [![Crates.io](https://img.shields.io/crates/v/qubit-event-bus-redis.svg?color=blue)](https://crates.io/crates/qubit-event-bus-redis)
-[![Rust](https://img.shields.io/badge/rust-1.94+-blue.svg?logo=rust)](https://www.rust-lang.org)
+[![Rust](https://img.shields.io/badge/rust-1.100.1+-blue.svg?logo=rust)](https://www.rust-lang.org)
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
 [![English Document](https://img.shields.io/badge/Document-English-blue.svg)](README.md)
 
@@ -11,21 +11,16 @@
 
 ## 安装
 
-下面的示例展示如何通过 sibling path dependency 集成本地源码。当前发布安装状态见
+下面的示例使用本地 Redis provider 源码，以及 crates.io 上发布的 facade 和 SPI 依赖。当前发布安装状态见
 [安装与验证状态](doc/design.zh_CN.md#安装与验证状态)。
 
 <!-- current-source-dependencies -->
 ```toml
 [dependencies]
-qubit-event-bus = { version = "^0.21", path = "../rs-event-bus", features = ["discovery"] }
-qubit-event-bus-redis = { version = "0.7.4", path = "../rs-event-bus-redis" }
-qubit-spi = "^0.14"
-
-[patch.crates-io]
-qubit-event-bus = { path = "../rs-event-bus" }
+qubit-event-bus = { version = "0.21.5", features = ["discovery"] }
+qubit-event-bus-redis = { version = "^0.8", path = "../rs-event-bus-redis" }
+qubit-spi = "0.15.0"
 ```
-
-此 patch 必须放在应用 workspace 根清单中。provider 的 registry core 依赖不会因应用直接依赖 path 版本而自动替换；若应用位于其他目录，请调整两个依赖 path 和 patch path，使其指向同一个 core checkout。
 
 当前 Cargo 清单中的 Redis 导入名为 `redis`，包名为 `qubit-redis`，精确固定到 `=2.0.0-rc.2`，来源为 registry。
 
@@ -183,6 +178,8 @@ Redis 端点通过 `rediss://` 启用 TLS；Sentinel TLS 则由独立的 `redis.
 - [English README](README.md)
 
 ## 测试
+
+完整 CI 需在可运行 Docker 的 Linux 环境中执行。夹具运行器使用 Linux 进程组。Redis Sentinel 夹具使用 Docker 桥接网络，并将端口发布到宿主机回环地址。
 
 ```bash
 # 使用默认 feature 集运行测试

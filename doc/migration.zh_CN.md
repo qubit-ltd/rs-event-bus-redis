@@ -4,7 +4,7 @@
 
 ## 当前版本配套关系
 
-当前源码 manifest 版本为 provider 0.7.0，并依赖 core 0.21 和 SPI 0.14.0。
+当前源码 manifest 对 provider 的版本约束为 ^0.8，并依赖 core 0.21 和 SPI 0.14.0。
 2026-11-04 查询 crates.io 时，provider 0.7.0 和 core 0.21.0 均不可用，因此
 本文不宣称该源码组合已发布或兼容。下文记录 provider 0.6 到 0.7 的 API
 迁移；历史发布说明使用 core 0.19。
