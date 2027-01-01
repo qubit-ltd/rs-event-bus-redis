@@ -11,8 +11,8 @@ async = ["qubit-event-bus-redis/async"]
 discovery = ["qubit-event-bus/discovery", "qubit-event-bus-redis/discovery"]
 
 [dependencies]
-qubit-event-bus = { version = "^0.22", default-features = false }
+qubit-event-bus = { version = "^0.23", default-features = false }
 qubit-event-bus-redis = { path = "../../..", default-features = false }
-qubit-spi = "^0.15"
+qubit-spi = "^0.16"
 
 [workspace]

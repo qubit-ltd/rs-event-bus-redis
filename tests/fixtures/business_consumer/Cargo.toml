@@ -7,6 +7,6 @@ publish = false
 [workspace]
 
 [dependencies]
-qubit-event-bus = { version = "^0.22", default-features = false, features = ["discovery"] }
+qubit-event-bus = { version = "^0.23", default-features = false, features = ["discovery"] }
 qubit-event-bus-redis = { path = "../../..", default-features = false, features = ["sync", "discovery"] }
-qubit-spi = "^0.15"
+qubit-spi = "^0.16"

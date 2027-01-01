@@ -19,7 +19,7 @@ published facade and SPI dependencies. The current published-install status is s
 ```toml
 [dependencies]
 qubit-event-bus = { version = "0.21.5", features = ["discovery"] }
-qubit-event-bus-redis = { version = "^0.8", path = "../rs-event-bus-redis" }
+qubit-event-bus-redis = { version = "^0.9", path = "../rs-event-bus-redis" }
 qubit-spi = "0.15.0"
 ```
 
@@ -104,7 +104,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let bus = EventBusRegistry::discover()?.create(&config)?;
     let topic = Topic::<String>::new("orders.created")?;
     let (sender, receiver) = std::sync::mpsc::channel();
-    let subscription = bus.subscribe(
+    let _subscription = bus.subscribe(
         SubscribeRequest::new("billing-worker", topic.clone())?.with_options(
             RedisSubscriptionProfile::new(StartPosition::Earliest)
                 .consumer_group(ConsumerGroup::new("billing")?)
@@ -137,7 +137,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     };
     println!("consumed order event: {received}; event_id={}", expected_id.as_str());
 
-    subscription.cancel()?;
     let report = bus.shutdown(ShutdownMode::Graceful {
         timeout: Duration::from_secs(5),
     })?;

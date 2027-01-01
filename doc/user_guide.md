@@ -1,6 +1,6 @@
 # Redis Streams User Guide
 
-**For:** Rust service developers using the current sibling-source checkout, whose manifest versions are provider ^0.8, core 0.21, and SPI 0.14. See the [installation and validation status](design.md#installation-and-validation-status) for the current release-installation evidence.
+**For:** Rust service developers using the current sibling-source checkout, whose manifest versions are provider ^0.9, core 0.21, and SPI 0.14. See the [installation and validation status](design.md#installation-and-validation-status) for the current release-installation evidence.
 
 [简体中文](user_guide.zh_CN.md) · [README](../README.md) · [API docs](https://docs.rs/qubit-event-bus-redis)
 
@@ -12,7 +12,7 @@ For a consumer in the Qubit source workspace, add both sibling checkouts as dire
 ```toml
 [dependencies]
 qubit-event-bus = { version = "^0.21", path = "../rs-event-bus", features = ["discovery"] }
-qubit-event-bus-redis = { version = "^0.8", path = "../rs-event-bus-redis" }
+qubit-event-bus-redis = { version = "^0.9", path = "../rs-event-bus-redis" }
 qubit-spi = "^0.14"
 
 [patch.crates-io]
@@ -131,7 +131,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     let topic = Topic::<String>::new("orders.created")?;
     let (sender, receiver) = std::sync::mpsc::channel();
-    let subscription = bus.subscribe(
+    let _subscription = bus.subscribe(
         SubscribeRequest::new("billing-worker", topic.clone())?.with_options(
             RedisSubscriptionProfile::new(StartPosition::Earliest)
                 .consumer_group(ConsumerGroup::new("billing")?)
@@ -147,7 +147,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     bus.publish(PublishRequest::new(topic, "order-42".to_owned())?)?;
     let received = receiver.recv_timeout(Duration::from_secs(5))?;
     println!("consumed order event: {received}");
-    subscription.cancel()?;
     let report = bus.shutdown(ShutdownMode::Graceful { timeout: Duration::from_secs(5) })?;
     if report.outcome != ShutdownOutcome::Complete {
         return Err("graceful shutdown did not complete".into());
@@ -242,26 +241,20 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         });
         let stop = async {
             received.await?;
-            // The callback signals before it returns; wait for settlement while
-            // the runner remains polled, then shut down with no owned delivery.
-            while subscription.delivery_metrics().metrics.completed == 0 {
-                future::yield_now().await;
-            }
+            // Keep the runner polled so graceful shutdown can drain the delivery.
             let report = bus.shutdown(ShutdownMode::Graceful { timeout: Duration::from_secs(5) }).await?;
             if report.outcome != ShutdownOutcome::Complete {
                 return Err("graceful shutdown did not complete".into());
             }
             Ok::<(), Box<dyn std::error::Error>>(())
         };
-        let (run_result, stop_result) = future::zip(run, stop).await;
-        run_result?;
-        stop_result?;
+        future::try_zip(async { Ok(run.await?) }, stop).await?;
         Ok(())
     })
 }
 ```
 
-Paste the codec fragment above this `main`; add `futures-lite = "2"` and `futures-channel = "0.3"` to the dependencies. This program prints `consumed order event: order-43`, waits until the delivery is settled while continuing to poll the runner, and then performs graceful shutdown. The async facade uses the same codec registry as the sync example. `AsyncSubscription::run` is caller driven; its future belongs on the application's executor. Dropping a pending `receive` future does not acknowledge the record. Redis keeps it in the consumer group's pending entries list, and a later receive by that consumer or `XAUTOCLAIM` by another consumer can recover it.
+Paste the codec fragment above this `main`; add `futures-lite = "2"` and `futures-channel = "0.3"` to the dependencies. This program prints `consumed order event: order-43` and keeps polling the runner while graceful shutdown drains the delivery and completes settlement. The async facade uses the same codec registry as the sync example. `AsyncSubscription::run` is caller driven; its future belongs on the application's executor. Dropping a pending `receive` future does not acknowledge the record. Redis keeps it in the consumer group's pending entries list, and a later receive by that consumer or `XAUTOCLAIM` by another consumer can recover it.
 
 
 ## Manual registration without discovery
@@ -490,7 +483,7 @@ There are no built-in PEL or reconnect metrics in this provider. Use Redis `XPEN
 
 ## 8. Stop cleanly
 
-For synchronous buses, call `subscription.cancel()` from the shutdown owner to wait for the worker, then shut down the bus. For asynchronous buses, keep the runner polled while graceful bus shutdown drains admitted handlers and their settlement, as in the program above, and then close the handle. Closing a receiver or choosing immediate shutdown can leave unsettled entries in Redis; close itself never implies acceptance.
+For synchronous buses, use graceful bus shutdown to drain admitted handlers, finish their settlement, and close the subscriptions within the caller's shutdown deadline. For asynchronous buses, keep the runner polled while graceful shutdown drains the work, as in the program above. Closing a receiver or choosing immediate shutdown can leave unsettled entries in Redis.
 
 ## 9. Decide whether a failed operation can be retried
 
@@ -602,7 +595,7 @@ A lost tail notification may have no later event to reveal the gap. Applications
 
 ## 12. Upgrade from provider 0.6
 
-The current source manifest requires provider ^0.8 with core 0.21. The 2026-11-04 registry query is a historical observation and does not establish current registry availability; current release-installation evidence is summarized in the [installation and validation status](design.md#installation-and-validation-status). `RedisSubscriptionProfile` builds durable subscription options from an explicit `StartPosition`; use it for new subscriptions and preserve the intended consumer group. Core codec registration now rejects duplicate payload types and returns `Result`; handle it with `?` or use `replace` deliberately. `InboundMessage` carries optional provider-attempt metadata without changing its existing `into_parts` tuple. Keep stored wire version 1 data and consumer groups; test retained pending entries before rollout. Start collecting provider snapshots and Redis PEL/memory separately as described above. The [migration guide](migration.md) covers the complete version-specific changes.
+The current source manifest requires provider ^0.9 with core 0.21. The 2026-11-04 registry query is a historical observation and does not establish current registry availability; current release-installation evidence is summarized in the [installation and validation status](design.md#installation-and-validation-status). `RedisSubscriptionProfile` builds durable subscription options from an explicit `StartPosition`; use it for new subscriptions and preserve the intended consumer group. Core codec registration now rejects duplicate payload types and returns `Result`; handle it with `?` or use `replace` deliberately. `InboundMessage` carries optional provider-attempt metadata without changing its existing `into_parts` tuple. Keep stored wire version 1 data and consumer groups; test retained pending entries before rollout. Start collecting provider snapshots and Redis PEL/memory separately as described above. The [migration guide](migration.md) covers the complete version-specific changes.
 
 
 See [design](design.md), [coverage evidence](coverage-review.md), and [workload benchmark](connection-reuse-benchmark.md). Performance/coverage results require their own measured evidence; this guide makes no new throughput or final coverage claim.

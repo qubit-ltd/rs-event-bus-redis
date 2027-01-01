@@ -1,6 +1,6 @@
 # Redis Streams 用户指南
 
-**读者：** 使用当前 sibling source checkout 的 Rust 服务开发者；manifest 版本约束为 provider ^0.8、core 0.21 和 SPI 0.14。当前发布安装证据见[安装与验证状态](design.zh_CN.md#安装与验证状态)。
+**读者：** 使用当前 sibling source checkout 的 Rust 服务开发者；manifest 版本约束为 provider ^0.9、core 0.21 和 SPI 0.14。当前发布安装证据见[安装与验证状态](design.zh_CN.md#安装与验证状态)。
 
 [English](user_guide.md) · [README](../README.zh_CN.md) · [API 文档](https://docs.rs/qubit-event-bus-redis)
 
@@ -12,7 +12,7 @@
 ```toml
 [dependencies]
 qubit-event-bus = { version = "^0.21", path = "../rs-event-bus", features = ["discovery"] }
-qubit-event-bus-redis = { version = "^0.8", path = "../rs-event-bus-redis" }
+qubit-event-bus-redis = { version = "^0.9", path = "../rs-event-bus-redis" }
 qubit-spi = "^0.14"
 
 [patch.crates-io]
@@ -131,7 +131,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     let topic = Topic::<String>::new("orders.created")?;
     let (sender, receiver) = std::sync::mpsc::channel();
-    let subscription = bus.subscribe(
+    let _subscription = bus.subscribe(
         SubscribeRequest::new("billing-worker", topic.clone())?.with_options(
             RedisSubscriptionProfile::new(StartPosition::Earliest)
                 .consumer_group(ConsumerGroup::new("billing")?)
@@ -147,7 +147,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     bus.publish(PublishRequest::new(topic, "order-42".to_owned())?)?;
     let received = receiver.recv_timeout(Duration::from_secs(5))?;
     println!("consumed order event: {received}");
-    subscription.cancel()?;
     let report = bus.shutdown(ShutdownMode::Graceful { timeout: Duration::from_secs(5) })?;
     if report.outcome != ShutdownOutcome::Complete {
         return Err("graceful shutdown did not complete".into());
@@ -240,26 +239,20 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         });
         let stop = async {
             received.await?;
-            // The callback signals before it returns; wait for settlement while
-            // the runner remains polled, then shut down with no owned delivery.
-            while subscription.delivery_metrics().metrics.completed == 0 {
-                future::yield_now().await;
-            }
+            // Keep the runner polled so graceful shutdown can drain the delivery.
             let report = bus.shutdown(ShutdownMode::Graceful { timeout: Duration::from_secs(5) }).await?;
             if report.outcome != ShutdownOutcome::Complete {
                 return Err("graceful shutdown did not complete".into());
             }
             Ok::<(), Box<dyn std::error::Error>>(())
         };
-        let (run_result, stop_result) = future::zip(run, stop).await;
-        run_result?;
-        stop_result?;
+        future::try_zip(async { Ok(run.await?) }, stop).await?;
         Ok(())
     })
 }
 ```
 
-将 codec 片段放在此 `main` 之前，并添加依赖 `futures-lite = "2"` 和 `futures-channel = "0.3"`。程序打印 `consumed order event: order-43`，在持续轮询 runner 的同时等待投递完成结算，然后执行优雅关闭。异步 facade 同样通过 codec registry 编解码 payload。`AsyncSubscription::run` 由调用方驱动，future 应由应用 executor 轮询。丢弃尚未完成的 `receive` future 不会确认消息。Redis 会把记录留在消费组的 pending entries list；当前 consumer 后续可以再次读取，其他 consumer 则可在 idle threshold 到期后通过 `XAUTOCLAIM` 接管。
+将 codec 片段放在此 `main` 之前，并添加依赖 `futures-lite = "2"` 和 `futures-channel = "0.3"`。程序打印 `consumed order event: order-43`，并在优雅关闭期间持续轮询 runner，直至已接收的投递完成结算。异步 facade 同样通过 codec registry 编解码 payload。`AsyncSubscription::run` 由调用方驱动，future 应由应用 executor 轮询。丢弃尚未完成的 `receive` future 不会确认消息。Redis 会把记录留在消费组的 pending entries list；当前 consumer 后续可以再次读取，其他 consumer 则可在 idle threshold 到期后通过 `XAUTOCLAIM` 接管。
 
 
 ## 关闭自动发现后手动注册
@@ -490,7 +483,7 @@ provider 和 Redis Streams 都不按 EventId 自动去重，消费者应保证�
 
 ## 8. 正常关闭
 
-同步总线由关闭模块调用 `subscription.cancel()` 等待 worker 结束，再关闭总线。异步总线可以像上方程序一样，继续轮询 runner，并同时执行优雅关闭以等待已准入 handler 及结算完成；总线关闭时会一并关闭订阅句柄。关闭 receiver 或选择立即关闭时，未结算消息可能留在 Redis；关闭本身不代表消息已接受。
+同步总线使用优雅关闭，在调用方的关闭时限内等待已准入的处理器执行完毕、完成结算并关闭订阅。异步总线按上方程序所示，在优雅关闭期间继续轮询 runner。直接关闭接收器或选择立即关闭可能使未结算的消息留在 Redis。
 
 ## 9. 失败后怎样决定是否重试
 
@@ -602,7 +595,7 @@ Redis 持久化和复制由部署负责。`Accepted` 只证明 XADD 被接受，
 
 ## 12. 从 provider 0.6 升级
 
-当前源码 manifest 版本约束为 provider ^0.8/core 0.21。2026-11-04 registry 查询只是历史观察，不能证明当前 registry 可用性；当前发布安装证据见[安装与验证状态](design.zh_CN.md#安装与验证状态)。`RedisSubscriptionProfile` 根据明确的 `StartPosition` 构造 durable 订阅选项；创建新订阅时使用它，并保留预期的消费组。核心 codec 注册现在会拒绝重复载荷类型并返回 `Result`；要传播错误，使用 `?`，确需替换时才调用 `replace`。`InboundMessage` 增加可选 provider attempt 元数据，但 `into_parts` tuple 保持原样。保留 wire 版本 1 数据和现有消费组；发布前应验证 pending 记录，并按上文分别采集 provider 快照与 Redis PEL/内存。[迁移指南](migration.zh_CN.md)列出完整变更。
+当前源码 manifest 版本约束为 provider ^0.9/core 0.21。2026-11-04 registry 查询只是历史观察，不能证明当前 registry 可用性；当前发布安装证据见[安装与验证状态](design.zh_CN.md#安装与验证状态)。`RedisSubscriptionProfile` 根据明确的 `StartPosition` 构造 durable 订阅选项；创建新订阅时使用它，并保留预期的消费组。核心 codec 注册现在会拒绝重复载荷类型并返回 `Result`；要传播错误，使用 `?`，确需替换时才调用 `replace`。`InboundMessage` 增加可选 provider attempt 元数据，但 `into_parts` tuple 保持原样。保留 wire 版本 1 数据和现有消费组；发布前应验证 pending 记录，并按上文分别采集 provider 快照与 Redis PEL/内存。[迁移指南](migration.zh_CN.md)列出完整变更。
 
 
 参阅[设计说明](design.zh_CN.md)、[覆盖率证据](coverage-review.zh_CN.md)和[工作负载基准](connection-reuse-benchmark.zh_CN.md)。性能、覆盖率须以各自测量为证；本指南没有宣称新的吞吐量或最终覆盖率结果。

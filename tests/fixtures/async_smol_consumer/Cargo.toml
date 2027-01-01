@@ -8,7 +8,7 @@ publish = false
 
 [dependencies]
 qubit-event-bus-redis = { path = "../../..", default-features = false, features = ["async"] }
-qubit-event-bus = { version = "^0.22", default-features = false }
-qubit-spi = "^0.15"
-qubit-id = { version = "^0.8", default-features = false, features = ["uuid"] }
+qubit-event-bus = { version = "^0.23", default-features = false }
+qubit-spi = "^0.16"
+qubit-id = { version = "^0.9", default-features = false, features = ["uuid"] }
 futures-lite = "2"

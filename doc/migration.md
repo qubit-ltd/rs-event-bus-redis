@@ -4,7 +4,7 @@
 
 ## Current compatibility
 
-The current source manifest requires provider ^0.8 and depends on core 0.21 and SPI
+The current source manifest requires provider ^0.9 and depends on core 0.21 and SPI
 0.14.0. A crates.io query on 2026-11-04 found neither provider 0.7.0 nor core
 0.21.0, so no published compatibility claim is made for this source pairing.
 The provider 0.6 to 0.7 migration below records the API transition; its

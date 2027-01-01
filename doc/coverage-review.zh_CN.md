@@ -30,7 +30,7 @@
 
 ## 已记录的 CI 证据（2026-10-09）
 
-当前 provider 版本约束为 `^0.8`。本节数据来自下文标识的、未提交实现源码封存快照，不是当前 HEAD 的测量。根目录中其他采集批次的覆盖率产物（包括函数数为 489/512 的汇总）也只对应各自源码快照，不能作为当前 HEAD 的覆盖率。
+当前 provider 版本约束为 `^0.9`。本节数据来自下文标识的、未提交实现源码封存快照，不是当前 HEAD 的测量。根目录中其他采集批次的覆盖率产物（包括函数数为 489/512 的汇总）也只对应各自源码快照，不能作为当前 HEAD 的覆盖率。
 
 记录于 2026-10-09（Asia/Shanghai）的完整 CI 以状态 0 退出；该次干净的包级覆盖率测量通过当时的门槛：
 
@@ -42,7 +42,7 @@
 
 历史覆盖率运行使用 `.infra/bin/ci-check.sh` → `project-hook` → `project-ci-check.sh` → `.infra/bin/coverage.sh`，选择 `qubit-event-bus-redis`，使用 `--locked --all-features -- --test-threads=1`。本仓库当前本地 CI 配置已移除项目钩子；当前固定的共享 v1 工作流仍会调用旧钩子路径，这是 T36 必须迁移的依赖。包级汇总覆盖 coverage 配置选定的源码文件；这些文件中的内联私有测试与 helper 也参与 LLVM 汇总，因此这些指标不等于仅生产声明的覆盖率，其分母与手工 Rustdoc 声明计数不同。生成的 `coverage.json` 与 `ci-summary.json` 函数、行及区域计数一致。CI 清理在成功采集后移除了原始 profile 报告。
 
-`.infra/bin/coverage.sh` 会在构建插桩示例和测量前清理 profile 数据。该次测量使用分支 `codex/redis-provider-improvements-20261009` 上尚未提交的实现，基线 HEAD 为 `214cca830b6e3c8ff03d28dd3545387e88057f55`。可复现源码 seal 的 SHA256 为 `6b86ea82115554016bc3601eeff59881fdfb9f6665e01761fc5e8ffe5b95fd4b`，由 202 个排序后的相对路径及文件内容计算：`src`、`tests`、`examples`、`benches`、`fuzz/fuzz_targets` 下的 Rust 文件；根 `Cargo.lock`、`fuzz/Cargo.lock` 和所有 fixture `Cargo.lock`；根 `Cargo.toml`；以及 `.infra/bin/coverage.sh` 和 `.infra/bin/ci-check.sh`。本地 `qubit-event-bus` 与 `qubit-task` 依赖固定在 commit `387f16df9a1b380946dd559ad7632c66b8c19fa1` 和 `87148632e07ce4136ca1db5eef78db3365f2c27a`。封存材料没有提供可独立检查的原始 manifest，因此该历史运行使用的包版本未复核；当前 provider 版本约束为 `^0.8`。测量时这些变更尚未发布。
+`.infra/bin/coverage.sh` 会在构建插桩示例和测量前清理 profile 数据。该次测量使用分支 `codex/redis-provider-improvements-20261009` 上尚未提交的实现，基线 HEAD 为 `214cca830b6e3c8ff03d28dd3545387e88057f55`。可复现源码 seal 的 SHA256 为 `6b86ea82115554016bc3601eeff59881fdfb9f6665e01761fc5e8ffe5b95fd4b`，由 202 个排序后的相对路径及文件内容计算：`src`、`tests`、`examples`、`benches`、`fuzz/fuzz_targets` 下的 Rust 文件；根 `Cargo.lock`、`fuzz/Cargo.lock` 和所有 fixture `Cargo.lock`；根 `Cargo.toml`；以及 `.infra/bin/coverage.sh` 和 `.infra/bin/ci-check.sh`。本地 `qubit-event-bus` 与 `qubit-task` 依赖固定在 commit `387f16df9a1b380946dd559ad7632c66b8c19fa1` 和 `87148632e07ce4136ca1db5eef78db3365f2c27a`。封存材料没有提供可独立检查的原始 manifest，因此该历史运行使用的包版本未复核；当前 provider 版本约束为 `^0.9`。测量时这些变更尚未发布。
 
 覆盖率 hook 及完整测试套件均通过，包括 TLS 传输、TLS Sentinel 故障转移和 TLS 下游 outbox 回归。配置中的九种组合均通过：默认、无默认 feature、sync、async、sync+discovery、async+discovery、sync+conformance、async+conformance 及 all-features。完整 CI 还通过 style/Clippy/Rustdoc、README 检查、release 构建、打包验证和 fuzz smoke 检查。依赖审计使用本地缓存的 1,295 条 advisory 数据库扫描了 180 个依赖；从 GitHub 刷新数据库时遇到网络错误，因此本次审计没有使用最新下载的数据。
 
@@ -83,7 +83,7 @@ CI3 的覆盖率 hook 有 285 项通过、1 项基准忽略，随后因函数门
 
 ## 历史覆盖率：候选快照（包版本未复核）
 
-当前 provider 版本约束为 `^0.8`。尚未找回或核验这次历史候选测量所用的原始 Cargo manifest，因此不确认其包版本；下表仅保留历史指标：
+当前 provider 版本约束为 `^0.9`。尚未找回或核验这次历史候选测量所用的原始 Cargo manifest，因此不确认其包版本；下表仅保留历史指标：
 
 | 指标 | 历史候选快照 | 要求 |
 | --- | ---: | ---: |
