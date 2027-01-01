@@ -150,7 +150,10 @@ fn test_async_repeated_post_send_cancellation_resource_boundary() {
     let mut settings = options(server.url(), 2);
     let namespace = "diagnostics-async-repeated-cancellation";
     settings.insert("redis.namespace".into(), namespace.into());
-    settings.insert("redis.command_timeout_ms".into(), "2000".into());
+    // Each cancellation forces a fresh handshake. Allow for scheduling delays
+    // both during setup and while the fixture withholds the XADD reply.
+    settings.insert("redis.connect_timeout_ms".into(), "10000".into());
+    settings.insert("redis.command_timeout_ms".into(), "10000".into());
     let previous_id = latest_instance_id();
     let bus = block_on(
         AsyncRedisEventBusProvider.create_configured(&EventBusConfig::default().with_provider_options(settings)),
@@ -163,13 +166,28 @@ fn test_async_repeated_post_send_cancellation_resource_boundary() {
             while server.commands() < expected {
                 let target = server.commands() + 1;
                 let mut operation = bus.publish(message());
-                assert!(poll_once(&mut operation).await.is_none());
-                let deadline = Instant::now() + Duration::from_secs(1);
+                let initial_poll = poll_once(&mut operation).await;
+                assert!(
+                    initial_poll.is_none(),
+                    "publish completed before send: {initial_poll:?}"
+                );
+                let deadline = Instant::now() + Duration::from_secs(5);
                 while server.commands() < target && Instant::now() < deadline {
-                    assert!(poll_once(&mut operation).await.is_none());
+                    let poll = poll_once(&mut operation).await;
+                    assert!(
+                        poll.is_none(),
+                        "publish completed before fixture observed XADD; commands={}, target={target}, result={poll:?}",
+                        server.commands()
+                    );
                     sleep(Duration::from_millis(1));
                 }
-                assert_eq!(server.commands(), target, "each command must reach Redis before drop");
+                assert_eq!(
+                    server.commands(),
+                    target,
+                    "each command must reach Redis before drop; connections={}, setup_commands={}",
+                    server.connections(),
+                    server.setup_commands()
+                );
                 assert_eq!(snapshot(instance_id).general_in_flight(), 1);
                 drop(operation);
                 assert_eq!(snapshot(instance_id).general_in_flight(), 0);

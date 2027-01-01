@@ -54,7 +54,18 @@ impl SentinelServer {
         let _guard = super::SENTINEL_FIXTURE_START_LOCK
             .lock()
             .map_err(|_| "Sentinel fixture start lock is poisoned")?;
-        match Self::start_docker() {
+        let mut docker_result = Self::start_docker();
+        for _ in 1..10 {
+            let retryable = docker_result
+                .as_ref()
+                .err()
+                .is_some_and(|error| is_port_allocation_conflict(&error.to_string()));
+            if !retryable {
+                break;
+            }
+            docker_result = Self::start_docker();
+        }
+        match docker_result {
             Ok(server) => Ok(server),
             Err(error)
                 if matches!(
@@ -551,6 +562,12 @@ fn free_port() -> Result<u16, Box<dyn Error>> {
     Ok(TcpListener::bind("127.0.0.1:0")?.local_addr()?.port())
 }
 
+/// Returns whether a fixture startup failed while claiming a TCP port.
+fn is_port_allocation_conflict(error: &str) -> bool {
+    let error = error.to_ascii_lowercase();
+    error.contains("port is already allocated") || error.contains("address in use")
+}
+
 /// Reads group `group` from Redis `stream` on local node `port`.
 ///
 /// Returns its delivery cursor and extended pending reply with up to ten IDs.
@@ -577,4 +594,16 @@ fn group_state(port: u16, stream: &str, group: &str) -> Result<(String, StreamPe
         .arg(10)
         .query(&mut connection)?;
     Ok((cursor, pending))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_port_allocation_conflict;
+
+    #[test]
+    fn test_port_allocation_conflict_is_retryable() {
+        assert!(is_port_allocation_conflict("Redis could not bind: Address in use"));
+        assert!(is_port_allocation_conflict("port is already allocated"));
+        assert!(!is_port_allocation_conflict("Unable to find image redis:7-alpine"));
+    }
 }

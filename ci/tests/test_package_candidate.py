@@ -67,16 +67,17 @@ class PackageCandidateTests(unittest.TestCase):
             module.validate_metadata(metadata, "candidate")
 
     def test_metadata_rejects_duplicate_core_identity(self):
+        registry = module.REGISTRY_PREFIX + "https://github.com/rust-lang/crates.io-index"
         metadata = {
             "packages": [
-                {"id": "root", "name": "candidate", "version": "1.0.0", "source": None},
-                {"id": "core-a", "name": "qubit-event-bus", "version": "0.21.0", "source": module.REGISTRY_PREFIX + "https://github.com/rust-lang/crates.io-index"},
-                {"id": "core-b", "name": "qubit-event-bus", "version": "0.21.0", "source": module.REGISTRY_PREFIX + "https://github.com/rust-lang/crates.io-index"},
+                {"id": "root", "name": "candidate", "source": None},
+                {"id": "core-a", "name": "qubit-event-bus", "source": registry},
+                {"id": "core-b", "name": "qubit-event-bus", "source": registry},
             ],
             "resolve": {"root": "root", "nodes": [{"id": "root", "deps": [{"pkg": "core-a"}, {"pkg": "core-b"}]}]},
         }
-        with self.assertRaises(module.CandidateError):
-            module.validate_metadata(metadata, "root")
+        with self.assertRaisesRegex(module.CandidateError, "expected one reachable qubit-event-bus identity; found 2"):
+            module.validate_metadata(metadata, "candidate")
 
     def test_failed_child_process_does_not_become_success(self):
         with tempfile.TemporaryDirectory() as temp:

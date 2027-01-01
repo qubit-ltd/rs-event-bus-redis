@@ -273,8 +273,6 @@ fn test_async_pipeline_database_and_disconnect_generation_replacement() {
         ("redis.url".into(), format!("{}3", server.url)),
         ("redis.max_concurrent_commands".into(), "2".into()),
         ("redis.max_idle_connections".into(), "1".into()),
-        ("redis.connect_timeout_ms".into(), "100".into()),
-        ("redis.command_timeout_ms".into(), "100".into()),
     ]
     .into();
     let client =

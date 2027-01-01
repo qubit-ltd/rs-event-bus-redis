@@ -36,6 +36,7 @@ use redis::Value;
 use redis::cmd;
 use redis::streams::StreamRangeReply;
 use redis::streams::StreamReadReply;
+use serde_json::Value as JsonValue;
 use serde_json::from_str;
 use serde_json::to_string;
 use tempfile::TempDir;
@@ -150,7 +151,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {{
         .options()
         .build();
     let (first_tx, first_rx) = mpsc::channel();
-    let first_subscription = bus.subscribe(
+    let _first_subscription = bus.subscribe(
         SubscribeRequest::new("billing-worker", topic.clone())?.with_options(first_group),
         move |delivery| first_tx.send(delivery.payload().clone())
             .map_err(|source| DeliveryError::Handler {{ source: Box::new(source) }}),
@@ -158,7 +159,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {{
     bus.publish(PublishRequest::new(topic.clone(), "order-42".to_owned())?)?;
     let first = first_rx.recv_timeout(Duration::from_secs(5))?;
     if first != "order-42" {{ return Err(format!("unexpected first event: {{first}}").into()); }}
-    first_subscription.cancel()?;
     let report = bus.shutdown(ShutdownMode::Graceful {{ timeout: Duration::from_secs(5) }})?;
     if report.outcome != ShutdownOutcome::Complete {{ return Err("first bus shutdown incomplete".into()); }}
     let bus = EventBusRegistry::discover()?.create(&config)?;
@@ -169,7 +169,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {{
 {}
     options
     }};
-    let resumed = bus.subscribe(
+    let _resumed = bus.subscribe(
         SubscribeRequest::new("billing-worker", topic)?.with_options(options),
         move |delivery| resume_tx.send(delivery.payload().clone())
             .map_err(|source| DeliveryError::Handler {{ source: Box::new(source) }}),
@@ -177,7 +177,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {{
     let second = resume_rx.recv_timeout(Duration::from_secs(5))?;
     println!("resumed event: {{second}}");
     if second != "order-43" {{ return Err(format!("resume replayed or missed event: {{second}}").into()); }}
-    resumed.cancel()?;
     let report = bus.shutdown(ShutdownMode::Graceful {{ timeout: Duration::from_secs(5) }})?;
     if report.outcome != ShutdownOutcome::Complete {{ return Err("graceful shutdown incomplete".into()); }}
     Ok(())
@@ -241,8 +240,10 @@ fn run_command(command: &mut Command, log: &Path, timeout: Duration) -> Result<S
         if Instant::now() >= deadline {
             child.kill()?;
             let _ = child.wait();
+            let stdout = fs::read_to_string(&stdout_path)?;
+            let stderr = fs::read_to_string(&stderr_path)?;
             return Err(format!(
-                "documentation subprocess exceeded {timeout:?}; logs at {}",
+                "documentation subprocess exceeded {timeout:?}; logs at {}\nstdout:\n{stdout}\nstderr:\n{stderr}",
                 log.display()
             )
             .into());
@@ -261,9 +262,10 @@ fn run_command(command: &mut Command, log: &Path, timeout: Duration) -> Result<S
 /// Emits a consumer manifest with no provider/dev dependency feature
 /// unification.
 ///
-/// Uses the local provider package and published facade to select sync/async
-/// and discovery/manual features. Returns TOML without I/O.
-fn manifest(root: &Path, tag: &str) -> String {
+/// Uses the local provider package and dependency requirements from Cargo
+/// metadata. Selects the features needed by the example and gives its binary
+/// a distinct name in the shared target directory.
+fn manifest(root: &Path, tag: &str, binary_name: &str, metadata: &JsonValue) -> Result<String, Box<dyn Error>> {
     let asynchronous = tag.starts_with("async");
     let discovery = !tag.ends_with("manual");
     let adapter = if asynchronous { "async" } else { "sync" };
@@ -276,11 +278,29 @@ fn manifest(root: &Path, tag: &str) -> String {
     // JSON quoted strings also encode TOML basic strings without shell
     // interpolation.
     let provider_path = to_string(&root.to_string_lossy()).expect("path string serializes");
-    let facade_dependency =
-        format!("qubit-event-bus = {{ version = \"^0.22\", default-features = false, features = {facade_features} }}");
-    format!(
-        "[package]\nname = \"markdown-consumer\"\nversion = \"0.0.0\"\nedition = \"2024\"\npublish = false\n\n[workspace]\n\n[dependencies]\nqubit-event-bus-redis = {{ path = {provider_path}, default-features = false, features = {provider_features} }}\n{facade_dependency}\nqubit-spi = \"0.15.0\"\nfutures-lite = \"2\"\nfutures-channel = \"0.3\""
-    )
+    let dependencies = metadata["packages"]
+        .as_array()
+        .and_then(|packages| {
+            packages
+                .iter()
+                .find(|package| package["name"] == env!("CARGO_PKG_NAME"))
+        })
+        .and_then(|package| package["dependencies"].as_array())
+        .ok_or("Cargo metadata is missing provider dependencies")?;
+    let requirement = |name: &str, kind: Option<&str>| {
+        dependencies
+            .iter()
+            .find(|dependency| dependency["name"] == name && dependency["kind"].as_str() == kind)
+            .and_then(|dependency| dependency["req"].as_str())
+            .ok_or_else(|| format!("Cargo.toml is missing the {name} dependency requirement"))
+    };
+    let facade = requirement("qubit-event-bus", None)?;
+    let spi = requirement("qubit-spi", None)?;
+    let futures_lite = requirement("futures-lite", Some("dev"))?;
+    let futures_channel = requirement("futures-channel", Some("dev"))?;
+    Ok(format!(
+        "[package]\nname = \"{binary_name}\"\nversion = \"0.0.0\"\nedition = \"2024\"\npublish = false\n\n[workspace]\n\n[dependencies]\nqubit-event-bus-redis = {{ path = {provider_path}, default-features = false, features = {provider_features} }}\nqubit-event-bus = {{ version = \"{facade}\", default-features = false, features = {facade_features} }}\nqubit-spi = \"{spi}\"\nfutures-lite = \"{futures_lite}\"\nfutures-channel = \"{futures_channel}\""
+    ))
 }
 
 /// Seeds one same-payload legacy event into the README consumer group's PEL.
@@ -359,6 +379,19 @@ fn test_markdown_fragments_and_programs_publish_settle_and_close() -> Result<(),
         .unwrap_or_else(|| root.join("target"));
     let evidence = target_root.join("markdown-documentation/evidence");
     fs::create_dir_all(&evidence)?;
+    let metadata = run_command(
+        Command::new(env!("CARGO")).current_dir(&root).args([
+            "metadata",
+            "--format-version",
+            "1",
+            "--no-deps",
+            "--locked",
+            "--offline",
+        ]),
+        &evidence.join("provider-metadata"),
+        Duration::from_secs(60),
+    )?;
+    let metadata = from_str(&metadata)?;
     let english_readme = rust_blocks(&root.join("README.md"))?;
     let chinese_readme = rust_blocks(&root.join("README.zh_CN.md"))?;
     assert_eq!(
@@ -428,9 +461,10 @@ fn test_markdown_fragments_and_programs_publish_settle_and_close() -> Result<(),
         }
         for tag in tags {
             let id = format!("{language}-{tag}");
+            let binary_name = format!("markdown-{id}");
             let project = TempDir::new()?;
             let source = assemble(&blocks, tag);
-            let cargo = manifest(&root, tag);
+            let cargo = manifest(&root, tag, &binary_name, &metadata)?;
             fs::create_dir(project.path().join("src"))?;
             fs::write(project.path().join("src/main.rs"), &source)?;
             fs::write(project.path().join("Cargo.toml"), &cargo)?;
@@ -491,7 +525,7 @@ fn test_markdown_fragments_and_programs_publish_settle_and_close() -> Result<(),
                 Duration::from_secs(300),
             )?;
             let namespace = format!("markdown-{id}");
-            let binary = target.join("debug").join(format!("markdown-consumer{}", EXE_SUFFIX));
+            let binary = target.join("debug").join(format!("{binary_name}{EXE_SUFFIX}"));
             let output = run_command(
                 Command::new(&binary)
                     .env("REDIS_URL", redis.url())

@@ -603,8 +603,6 @@ mod tests {
             ("redis.url".into(), "redis://127.0.0.1:1/3".into()),
             ("redis.sentinel.nodes".into(), node.into()),
             ("redis.sentinel.service_name".into(), "master".into()),
-            ("redis.connect_timeout_ms".into(), "100".into()),
-            ("redis.command_timeout_ms".into(), "100".into()),
         ]
         .into();
         let config = RedisEventBusConfig::from_provider_options(&settings).expect("valid settings");

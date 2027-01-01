@@ -642,7 +642,12 @@ fn test_sync_block_adds_command_margin_and_next_poll_restores_short_wait() {
     let proxy = ControlledRedis::start(server.url()).expect("proxy");
     let mut settings = options(&proxy.url(), 64);
     settings.insert("redis.command_timeout_ms".into(), "1000".into());
-    settings.insert("redis.recovery_interval_ms".into(), "50".into());
+    // Keep the recovery timer from shortening the initial one-second BLOCK.
+    let recovery_interval = Duration::from_secs(1);
+    settings.insert(
+        "redis.recovery_interval_ms".into(),
+        recovery_interval.as_millis().to_string(),
+    );
     let bus = RedisEventBusProvider
         .create_configured(&EventBusConfig::default().with_provider_options(settings))
         .expect("provider");
@@ -653,7 +658,7 @@ fn test_sync_block_adds_command_margin_and_next_poll_restores_short_wait() {
             .expect("BLOCK plus command margin must allow server wait"),
         ReceiveOutcome::TimedOut
     ));
-    std::thread::sleep(Duration::from_millis(100));
+    std::thread::sleep(recovery_interval);
     let gate = proxy.pause_after_reply("XAUTOCLAIM");
     let (sender, receiver) = channel();
     let worker = spawn(move || {
@@ -680,7 +685,7 @@ fn test_sync_block_adds_command_margin_and_next_poll_restores_short_wait() {
     );
     assert_error(
         result
-            .expect("1s short timeout must beat 1.8s watchdog; stale BLOCK budget exceeds 2s")
+            .expect("1s short timeout must beat 1.8s watchdog; stale BLOCK budget is nearly 2s")
             .err()
             .expect("withheld claim reply"),
         "outcome_unknown",
@@ -695,7 +700,12 @@ fn test_async_block_adds_command_margin_and_next_poll_restores_short_wait() {
     let proxy = ControlledRedis::start(server.url()).expect("proxy");
     let mut settings = options(&proxy.url(), 64);
     settings.insert("redis.command_timeout_ms".into(), "1000".into());
-    settings.insert("redis.recovery_interval_ms".into(), "50".into());
+    // Keep the recovery timer from shortening the initial one-second BLOCK.
+    let recovery_interval = Duration::from_secs(1);
+    settings.insert(
+        "redis.recovery_interval_ms".into(),
+        recovery_interval.as_millis().to_string(),
+    );
     let mut subscription = block_on(async {
         let bus = AsyncRedisEventBusProvider
             .create_configured(&EventBusConfig::default().with_provider_options(settings))
@@ -711,7 +721,7 @@ fn test_async_block_adds_command_margin_and_next_poll_restores_short_wait() {
         ));
         receiver
     });
-    std::thread::sleep(Duration::from_millis(100));
+    std::thread::sleep(recovery_interval);
     let gate = proxy.pause_after_reply("XAUTOCLAIM");
     let (sender, receiver) = channel();
     let worker = spawn(move || {
@@ -738,7 +748,7 @@ fn test_async_block_adds_command_margin_and_next_poll_restores_short_wait() {
     );
     assert_error(
         result
-            .expect("1s short timeout must beat 1.8s watchdog; stale BLOCK budget exceeds 2s")
+            .expect("1s short timeout must beat 1.8s watchdog; stale BLOCK budget is nearly 2s")
             .err()
             .expect("withheld claim reply"),
         "outcome_unknown",
